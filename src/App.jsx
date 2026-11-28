@@ -94,9 +94,9 @@ const toneStyles = {
 }
 
 const studySpots = [
-  { id: 'spot-lib', name: 'Central Library Pods', status: '14 / 40 seats free' },
-  { id: 'spot-kaapi', name: 'Kaapi Kuteera Patio', status: 'Low queue · 4 min' },
-  { id: 'spot-lab', name: 'Innovation Lab C', status: 'Open for sprint' },
+  { id: 'spot-lib', name: 'Central Library Pods', status: 'Information updates soon' },
+  { id: 'spot-kaapi', name: 'Campus Cafeteria', status: 'Information updates soon' },
+  { id: 'spot-lab', name: 'Innovation Hub', status: 'Information updates soon' },
 ]
 
 function readStoredJson(key, fallback) {
@@ -158,10 +158,22 @@ function StudentDashboard({
     [announcements, normalizedSearch],
   )
 
-  const liveClass = todayClasses.find((cls) => cls.status === 'live') ?? todayClasses[0]
-  const creditPercent = Math.round(
-    (studentProfile.creditsEarned / studentProfile.totalCredits) * 100,
-  )
+  const profile = studentProfile ?? {
+    name: 'Student Portal',
+    usn: 'Sync pending',
+    department: 'Department',
+    semester: 'Active Semester',
+    attendance: 'Pending sync',
+    cgpa: '—',
+    creditsEarned: 0,
+    totalCredits: 160,
+    clubRole: 'Profile details will sync with registration records',
+  }
+
+  const liveClass = todayClasses.find((cls) => cls.status === 'live') ?? todayClasses[0] ?? null
+  const creditPercent = profile.totalCredits > 0
+    ? Math.round((profile.creditsEarned / profile.totalCredits) * 100)
+    : 0
   const availableFacultyCount = facultyList.filter((f) => f.liveStatus === 'available').length
 
   return (
@@ -172,11 +184,11 @@ function StudentDashboard({
           <div className="space-y-4">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-[11px] font-semibold text-blue-100 backdrop-blur-md">
               <span className="h-2 w-2 rounded-full bg-mint-400" />
-              Fall Semester ’24 · Week 11 · {studentProfile.semester}
+              Campus Academic Portal · {profile.semester}
             </div>
 
             <h1 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
-              <BlurText text={`Welcome back, ${studentProfile.name.split(' ')[0]}.`} />{' '}
+              <BlurText text={profile.name === 'Student Portal' ? 'Welcome to Campus Connect.' : `Welcome back, ${profile.name.split(' ')[0]}.`} />{' '}
               <span className="font-editorial text-spectral italic font-normal text-4xl sm:text-5xl">
                 <BlurText delay={0.14} text="Here is your day at BMSIT." />
               </span>
@@ -198,7 +210,7 @@ function StudentDashboard({
                 className="sweep inline-flex items-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-5 py-3 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/20"
                 onClick={() => onNavigate('Faculty')}
               >
-                Check Faculty ({availableFacultyCount} Free)
+                Check Faculty ({availableFacultyCount} Available)
                 <ArrowRight size={15} />
               </MagneticButton>
             </div>
@@ -209,54 +221,78 @@ function StudentDashboard({
             spotlightColor="rgba(56, 189, 248, 0.22)"
             className="rounded-3xl border border-white/15 bg-slate-950/60 p-5 backdrop-blur-xl"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-mint-400/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-mint-300">
-                <Sparkles size={11} /> Live Lecture
-              </span>
-              <span className="font-mono-code text-[11px] font-semibold text-sun-300">
-                {liveClass.code}
-              </span>
-            </div>
-            <h2 className="mt-3 text-lg font-bold text-white">{liveClass.subject}</h2>
-            <p className="mt-1 text-xs text-slate-300">
-              {liveClass.instructor} · {liveClass.room}
-            </p>
-            <div className="mt-4">
-              <div className="flex items-center justify-between text-[11px] text-slate-300">
-                <span>{liveClass.time}</span>
-                <span className="font-mono-code">{liveClass.progress}% elapsed</span>
+            {liveClass ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-mint-400/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-mint-300">
+                    <Sparkles size={11} /> Live Lecture
+                  </span>
+                  <span className="font-mono-code text-[11px] font-semibold text-sun-300">
+                    {liveClass.code}
+                  </span>
+                </div>
+                <h2 className="mt-3 text-lg font-bold text-white">{liveClass.subject}</h2>
+                <p className="mt-1 text-xs text-slate-300">
+                  {liveClass.instructor} · {liveClass.room}
+                </p>
+                <div className="mt-4">
+                  <div className="flex items-center justify-between text-[11px] text-slate-300">
+                    <span>{liveClass.time}</span>
+                    <span className="font-mono-code">{liveClass.progress}% elapsed</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/15">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${liveClass.progress}%` }}
+                      transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                      className="h-full rounded-full bg-linear-to-r from-mint-400 to-sky-400"
+                    />
+                  </div>
+                </div>
+                <button
+                  className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/25"
+                  onClick={() => onLocateOnMap(liveClass.locationId)}
+                  type="button"
+                >
+                  <MapPin size={14} className="text-sun-300" />
+                  Walk to Class Location
+                </button>
+              </>
+            ) : (
+              <div className="py-6 text-center">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                  <Sparkles size={11} /> Academic Timetable
+                </span>
+                <h2 className="mt-3 text-base font-bold text-white">No live lectures right now</h2>
+                <p className="mt-1 text-xs text-slate-300">
+                  Schedule updates will appear once departmental timetables are synchronized.
+                </p>
+                <button
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/25"
+                  onClick={() => onNavigate('Campus Map')}
+                  type="button"
+                >
+                  <Compass size={14} className="text-sun-300" />
+                  Explore Campus Map
+                </button>
               </div>
-              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/15">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${liveClass.progress}%` }}
-                  transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-                  className="h-full rounded-full bg-linear-to-r from-mint-400 to-sky-400"
-                />
-              </div>
-            </div>
-            <button
-              className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/25"
-              onClick={() => onLocateOnMap(liveClass.locationId)}
-              type="button"
-            >
-              <MapPin size={14} className="text-sun-300" />
-              Walk to {liveClass.room.split(', ')[1] ?? 'Block'}
-            </button>
+            )}
           </SpotlightCard>
         </div>
 
         {/* Live Campus Pulse Ticker */}
-        <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-slate-950/45 py-2.5 backdrop-blur-md">
-          <div className="animate-ticker flex items-center gap-8 whitespace-nowrap text-xs font-medium text-slate-200">
-            {[...campusTickerItems, ...campusTickerItems].map((item, index) => (
-              <span key={index} className="inline-flex items-center gap-2.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-sun-400" />
-                {item}
-              </span>
-            ))}
+        {campusTickerItems.length > 0 && (
+          <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-slate-950/45 py-2.5 backdrop-blur-md">
+            <div className="animate-ticker flex items-center gap-8 whitespace-nowrap text-xs font-medium text-slate-200">
+              {[...campusTickerItems, ...campusTickerItems].map((item, index) => (
+                <span key={index} className="inline-flex items-center gap-2.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-sun-400" />
+                  {item}
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
       {/* Student Academic Vitals & Life Dashboard Grid */}
@@ -267,7 +303,9 @@ function StudentDashboard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Attendance</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{studentProfile.attendance} · All Clear</p>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {profile.attendance !== 'Pending sync' ? profile.attendance : 'Data will be added soon'}
+            </p>
           </div>
         </div>
 
@@ -277,7 +315,9 @@ function StudentDashboard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Current CGPA</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{studentProfile.cgpa} · Dean&apos;s Honors</p>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {profile.cgpa !== '—' ? profile.cgpa : 'Pending semester sync'}
+            </p>
           </div>
         </div>
 
@@ -287,7 +327,7 @@ function StudentDashboard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Academic Standing</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{studentProfile.usn}</p>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{profile.usn}</p>
           </div>
         </div>
 
@@ -296,8 +336,8 @@ function StudentDashboard({
             <Clock3 size={18} />
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Semester Progress</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">Week 11 of 16 (68%)</p>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Academic Status</span>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">Active Session</p>
           </div>
         </div>
       </Reveal>
@@ -369,47 +409,59 @@ function StudentDashboard({
           </div>
 
           <div className="space-y-2.5">
-            {filteredClasses.map((cls) => (
-              <motion.div
-                layout
-                key={cls.id}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 transition ${
-                  cls.status === 'live'
-                    ? 'border-brand-300 bg-brand-50/70 dark:border-brand-500/40 dark:bg-brand-500/10'
-                    : 'border-slate-100 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-800/40'
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    className={`font-mono-code rounded-xl px-2.5 py-1.5 text-[11px] font-bold ${
-                      cls.status === 'completed'
-                        ? 'bg-mint-50 text-mint-700 dark:bg-mint-500/20 dark:text-mint-300'
-                        : cls.status === 'live'
-                          ? 'bg-brand-600 text-white'
-                          : 'bg-slate-200/80 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    {cls.code}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                      {cls.subject}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-600 dark:text-slate-400">
-                      {cls.time} · {cls.room}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-brand-300 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                  onClick={() => onLocateOnMap(cls.locationId)}
-                  type="button"
+            {filteredClasses.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center dark:border-slate-800 dark:bg-slate-800/30">
+                <Clock3 size={24} className="mx-auto text-slate-400" />
+                <h3 className="mt-3 text-xs font-bold text-slate-700 dark:text-slate-300">
+                  No classes scheduled
+                </h3>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Class timetables will be displayed once departmental schedules are synced.
+                </p>
+              </div>
+            ) : (
+              filteredClasses.map((cls) => (
+                <motion.div
+                  layout
+                  key={cls.id}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 transition ${
+                    cls.status === 'live'
+                      ? 'border-brand-300 bg-brand-50/70 dark:border-brand-500/40 dark:bg-brand-500/10'
+                      : 'border-slate-100 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-800/40'
+                  }`}
                 >
-                  <MapPin size={12} /> Map
-                </button>
-              </motion.div>
-            ))}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className={`font-mono-code rounded-xl px-2.5 py-1.5 text-[11px] font-bold ${
+                        cls.status === 'completed'
+                          ? 'bg-mint-50 text-mint-700 dark:bg-mint-500/20 dark:text-mint-300'
+                          : cls.status === 'live'
+                            ? 'bg-brand-600 text-white'
+                            : 'bg-slate-200/80 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {cls.code}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                        {cls.subject}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-600 dark:text-slate-400">
+                        {cls.time} · {cls.room}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-brand-300 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    onClick={() => onLocateOnMap(cls.locationId)}
+                    type="button"
+                  >
+                    <MapPin size={12} /> Map
+                  </button>
+                </motion.div>
+              ))
+            )}
           </div>
         </div>
 
@@ -421,15 +473,15 @@ function StudentDashboard({
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Degree Progress
+                Academic Progress
               </span>
               <Award size={18} className="text-sun-500" />
             </div>
             <div className="mt-3 flex items-baseline justify-between">
-              <span className="font-display text-3xl font-extrabold text-slate-900 dark:text-white">
-                <CountUpNumber value={studentProfile.creditsEarned} />
-                <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-                  {' '}/ {studentProfile.totalCredits} credits
+              <span className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                <CountUpNumber value={profile.creditsEarned} />
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {' '}/ {profile.totalCredits} credits
                 </span>
               </span>
               <span className="font-mono-code text-xs font-bold text-mint-600 dark:text-mint-400">
@@ -445,7 +497,7 @@ function StudentDashboard({
               />
             </div>
             <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
-              {studentProfile.clubRole}
+              {profile.clubRole}
             </p>
           </SpotlightCard>
 
@@ -534,49 +586,61 @@ function StudentDashboard({
           />
 
           <div className="space-y-3">
-            {visibleEvents.map((event) => {
-              const going = rsvpIds.includes(event.id)
-              return (
-                <SpotlightCard
-                  key={event.id}
-                  className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <div className="flex flex-wrap items-center gap-4">
-                    <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-                      <span className="text-lg font-extrabold leading-none">{event.day}</span>
-                      <span className="mt-1 text-[9px] font-bold tracking-[0.14em]">{event.month}</span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-brand-600 dark:text-brand-400">
-                        {event.category}
-                      </span>
-                      <h3 className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                        {event.title}
-                      </h3>
-                      <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-slate-400">
-                        <span className="inline-flex items-center gap-1">
-                          <Clock3 size={12} /> {event.time}
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin size={12} /> {event.location}
-                        </span>
+            {visibleEvents.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
+                <CalendarDays size={24} className="mx-auto text-slate-400" />
+                <h3 className="mt-3 text-xs font-bold text-slate-700 dark:text-slate-300">
+                  No upcoming events scheduled
+                </h3>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Campus event listings and club workshops will be added soon.
+                </p>
+              </div>
+            ) : (
+              visibleEvents.map((event) => {
+                const going = rsvpIds.includes(event.id)
+                return (
+                  <SpotlightCard
+                    key={event.id}
+                    className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="flex flex-wrap items-center gap-4">
+                      <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                        <span className="text-lg font-extrabold leading-none">{event.day}</span>
+                        <span className="mt-1 text-[9px] font-bold tracking-[0.14em]">{event.month}</span>
                       </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-brand-600 dark:text-brand-400">
+                          {event.category}
+                        </span>
+                        <h3 className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                          {event.title}
+                        </h3>
+                        <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-slate-400">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock3 size={12} /> {event.time}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin size={12} /> {event.location}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        className={`rounded-xl px-3.5 py-2 text-[11px] font-bold transition ${
+                          going
+                            ? 'bg-mint-50 text-mint-700 dark:bg-mint-500/15 dark:text-mint-300'
+                            : 'bg-slate-100 text-slate-700 hover:bg-brand-600 hover:text-white dark:bg-slate-800 dark:text-slate-200'
+                        }`}
+                        onClick={() => onToggleRsvp(event.id, event.title)}
+                        type="button"
+                      >
+                        {going ? 'Going ✓' : 'RSVP'}
+                      </button>
                     </div>
-                    <button
-                      className={`rounded-xl px-3.5 py-2 text-[11px] font-bold transition ${
-                        going
-                          ? 'bg-mint-50 text-mint-700 dark:bg-mint-500/15 dark:text-mint-300'
-                          : 'bg-slate-100 text-slate-700 hover:bg-brand-600 hover:text-white dark:bg-slate-800 dark:text-slate-200'
-                      }`}
-                      onClick={() => onToggleRsvp(event.id, event.title)}
-                      type="button"
-                    >
-                      {going ? 'Going ✓' : 'RSVP'}
-                    </button>
-                  </div>
-                </SpotlightCard>
-              )
-            })}
+                  </SpotlightCard>
+                )
+              })
+            )}
           </div>
         </div>
 
@@ -594,19 +658,31 @@ function StudentDashboard({
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {visibleAnnouncements.map((item) => (
-              <div key={item.id} className="py-3.5 first:pt-0 last:pb-0">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-                    {item.category}
-                  </span>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400">{item.time}</span>
-                </div>
-                <h3 className="mt-1 text-xs font-bold leading-snug text-slate-800 dark:text-slate-100">
-                  {item.title}
+            {visibleAnnouncements.length === 0 ? (
+              <div className="py-8 text-center">
+                <Megaphone size={22} className="mx-auto text-slate-400" />
+                <h3 className="mt-3 text-xs font-bold text-slate-700 dark:text-slate-300">
+                  No announcements yet
                 </h3>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Official circulars and notices will appear here once published.
+                </p>
               </div>
-            ))}
+            ) : (
+              visibleAnnouncements.map((item) => (
+                <div key={item.id} className="py-3.5 first:pt-0 last:pb-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
+                      {item.category}
+                    </span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">{item.time}</span>
+                  </div>
+                  <h3 className="mt-1 text-xs font-bold leading-snug text-slate-800 dark:text-slate-100">
+                    {item.title}
+                  </h3>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </Reveal>
@@ -632,8 +708,8 @@ function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isCommandOpen, setIsCommandOpen] = useState(false)
   const [toast, setToast] = useState('')
-  const [rsvpIds, setRsvpIds] = useState(['evt-1'])
-  const [readIds, setReadIds] = useState(['ann-3', 'ann-4'])
+  const [rsvpIds, setRsvpIds] = useState([])
+  const [readIds, setReadIds] = useState([])
   const [checkedInSpot, setCheckedInSpot] = useState('')
   const [pushPermission, setPushPermission] = useState(() =>
     typeof Notification !== 'undefined' ? Notification.permission : 'default',
@@ -795,8 +871,8 @@ function App() {
       id: `alert-${Date.now()}`,
       facultyId: faculty.id,
       facultyName: faculty.name,
-      studentName: session?.name ?? studentProfile.name,
-      studentUsn: studentProfile.usn,
+      studentName: session?.name ?? 'Connected Student',
+      studentUsn: session?.usn ?? 'USN Pending',
       reason,
       urgency: 'urgent',
       createdAt: 'Just now',

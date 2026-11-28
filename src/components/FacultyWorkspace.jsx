@@ -35,13 +35,24 @@ export function FacultyDashboard({
   const [noticeCategory, setNoticeCategory] = useState('ACADEMIC')
   const [noticeBody, setNoticeBody] = useState('')
 
+  const facultyData = faculty ?? {
+    id: 'fac-current',
+    name: 'Faculty Member',
+    department: 'Department',
+    role: 'Faculty',
+    office: 'Cabin',
+    facultyCode: 'FAC',
+    liveStatus: 'available',
+    timetable: [],
+  }
+
   const myAlerts = useMemo(
-    () => urgentAlerts.filter((a) => a.facultyId === faculty.id),
-    [urgentAlerts, faculty.id],
+    () => (urgentAlerts ?? []).filter((a) => a.facultyId === facultyData.id),
+    [urgentAlerts, facultyData.id],
   )
   const pendingAlerts = myAlerts.filter((a) => a.status === 'pending')
-  const mondaySlots = faculty.timetable.filter((s) => s.day === 'Mon')
-  const currentStatus = statusLabels[faculty.liveStatus] ?? statusLabels.available
+  const mondaySlots = (facultyData.timetable ?? []).filter((s) => s.day === 'Mon')
+  const currentStatus = statusLabels[facultyData.liveStatus] ?? statusLabels.available
 
   const handlePublish = (event) => {
     event.preventDefault()
@@ -50,7 +61,7 @@ export function FacultyDashboard({
       title: noticeTitle.trim(),
       category: noticeCategory,
       summary: noticeBody.trim(),
-      author: `${faculty.name} (${faculty.department})`,
+      author: `${facultyData.name} (${facultyData.department})`,
     })
     setNoticeTitle('')
     setNoticeBody('')
@@ -63,16 +74,16 @@ export function FacultyDashboard({
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-3">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11px] font-semibold text-sky-200">
-              <Users size={13} /> Faculty Workspace · {faculty.department}
+              <Users size={13} /> Faculty Workspace · {facultyData.department}
             </span>
             <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
               Welcome back,{' '}
               <span className="font-editorial text-spectral italic font-normal text-3xl sm:text-4xl">
-                {faculty.name}
+                {facultyData.name}
               </span>
             </h1>
             <p className="max-w-xl text-sm text-slate-200">
-              {faculty.role} · {faculty.office}
+              {facultyData.role} · {facultyData.office}
             </p>
           </div>
 
@@ -82,7 +93,7 @@ export function FacultyDashboard({
             </p>
             <div className="mt-2.5 flex flex-wrap gap-2">
               {(['available', 'in-class', 'busy']).map((statusKey) => {
-                const active = faculty.liveStatus === statusKey
+                const active = facultyData.liveStatus === statusKey
                 return (
                   <button
                     key={statusKey}
@@ -91,7 +102,7 @@ export function FacultyDashboard({
                         ? 'bg-amber-400 text-slate-950 shadow-sm'
                         : 'bg-white/10 text-white hover:bg-white/20'
                     }`}
-                    onClick={() => onChangeLiveStatus(faculty.id, statusKey)}
+                    onClick={() => onChangeLiveStatus(facultyData.id, statusKey)}
                     type="button"
                   >
                     {statusKey === 'available' ? 'Available' : statusKey === 'in-class' ? 'In Class' : 'Busy'}
@@ -115,7 +126,7 @@ export function FacultyDashboard({
             </div>
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cabin Office</span>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white">{faculty.office}</p>
+              <p className="text-sm font-extrabold text-slate-900 dark:text-white">{facultyData.office}</p>
             </div>
           </div>
           <button
@@ -133,7 +144,7 @@ export function FacultyDashboard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Weekly Lectures</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{faculty.timetable.length} Teaching Slots</p>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{(facultyData.timetable ?? []).length} Teaching Slots</p>
           </div>
         </div>
 
@@ -153,7 +164,7 @@ export function FacultyDashboard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Faculty Code</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{faculty.facultyCode} · {faculty.department}</p>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{facultyData.facultyCode} · {facultyData.department}</p>
           </div>
         </div>
       </div>
@@ -352,10 +363,17 @@ export function FacultyTimetablePage({ faculty, onToggleSlotType, onAddSlot }) {
   const [selectedDay, setSelectedDay] = useState('Mon')
   const [newTime, setNewTime] = useState('16:00 – 17:00')
   const [newTitle, setNewTitle] = useState('')
-  const [newRoom, setNewRoom] = useState(faculty.office.split(',')[0])
+  const [newRoom, setNewRoom] = useState((faculty?.office ?? 'Cabin').split(',')[0])
   const [newType, setNewType] = useState('office-hours')
 
-  const daySlots = faculty.timetable.filter((s) => s.day === selectedDay)
+  const facultyData = faculty ?? {
+    id: 'fac-current',
+    name: 'Faculty Member',
+    office: 'Cabin',
+    timetable: [],
+  }
+
+  const daySlots = (facultyData.timetable ?? []).filter((s) => s.day === selectedDay)
 
   const handleAdd = (event) => {
     event.preventDefault()
@@ -517,7 +535,8 @@ export function FacultyNotificationsPage({
   onEnablePush,
   pushPermission,
 }) {
-  const myAlerts = urgentAlerts.filter((a) => a.facultyId === faculty.id)
+  const facultyId = faculty?.id ?? 'fac-current'
+  const myAlerts = (urgentAlerts ?? []).filter((a) => a.facultyId === facultyId)
 
   return (
     <section className="space-y-6">

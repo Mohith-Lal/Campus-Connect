@@ -403,13 +403,13 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
             {/* Quick-Jump Landmark Chips for Guest with active indicator */}
             <div className="flex flex-wrap gap-2 pt-1 border-t border-brand-500/20 dark:border-slate-800">
               {[
-                { label: 'Auditorium & Placement', id: 'silver-jubilee-block' },
-                { label: 'B.S. Narayan CSE Wing', id: 'b-s-narayan-block' },
-                { label: 'Sir C.V. Raman Labs', id: 'sir-c-v-raman-block' },
-                { label: 'Central Library Pods', id: 'central-library' },
-                { label: 'Kaapi Kuteera Cafe', id: 'kaapi-kuteera' },
-                { label: 'BMSSA Architecture', id: 'bmssa-block-1' },
-                { label: 'Playground & Sports Arena', id: 'playground' },
+                { label: 'B. S. Narayan Block', id: 'b-s-narayan-block' },
+                { label: 'Sir C. V. Raman Block', id: 'sir-c-v-raman-block' },
+                { label: 'Silver Jubilee Block', id: 'silver-jubilee-block' },
+                { label: 'Sir M. V. Block', id: 'sir-m-v-block' },
+                { label: 'BMSSA Block 1', id: 'bmssa-block-1' },
+                { label: 'Playground', id: 'playground' },
+                { label: 'Kaapi Kuteera', id: 'kaapi-kuteera' },
               ].map((dest) => {
                 const targetLoc = campusLocations.find((l) => l.id === dest.id)
                 const isSelected = selectedLocationId === dest.id
@@ -477,7 +477,7 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
                 setSelectedLocationId(null)
               }}
               onFocus={() => setIsSearchFocused(true)}
-              placeholder="Search auditorium, department cells, blocks, Kaapi Kuteera..."
+              placeholder="Search campus blocks, parking, sports, facilities..."
               role="combobox"
               type="search"
               value={searchTerm}

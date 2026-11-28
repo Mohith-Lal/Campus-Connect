@@ -14,42 +14,40 @@ import {
   Sun,
   Users,
 } from 'lucide-react'
-import { initialFacultyDirectory, studentProfile } from '../data/campusPortalData.js'
+// (Backend auth integration will import data as needed)
 
-// BMSIT Campus Landmark Masterplan Graph (Shifted leftward for 100% unobstructed visibility)
+// BMSIT Campus Landmark Masterplan Graph (Aligned with mapped locations)
 const CAMPUS_GRAPH_NODES = [
-  { id: 'gate', name: 'Campus Gate 1', detail: 'Main Entry & Security', xRatio: 0.08, yRatio: 0.76, category: 'Entrance', footprint: { w: 40, h: 24, type: 'gate' }, badgeAlign: 'right', pulseOffset: 0 },
-  { id: 'sir-c-v-raman-block', name: 'Sir C.V. Raman Block', detail: 'ECE / EEE & Physics Labs', xRatio: 0.15, yRatio: 0.32, category: 'Academic', footprint: { w: 56, h: 32, type: 'academic' }, badgeAlign: 'right', pulseOffset: 1.2 },
-  { id: 'b-s-narayan-block', name: 'B. S. Narayan Block', detail: 'CSE Wing & AI Studios', xRatio: 0.32, yRatio: 0.22, category: 'Academic', footprint: { w: 58, h: 36, type: 'academic' }, badgeAlign: 'right', pulseOffset: 2.4 },
-  { id: 'silver-jubilee-block', name: 'Silver Jubilee Block', detail: 'Auditorium & Placement Cell', xRatio: 0.52, yRatio: 0.30, category: 'Auditorium', footprint: { w: 58, h: 38, type: 'auditorium' }, badgeAlign: 'left', pulseOffset: 3.6 },
-  { id: 'central-library', name: 'Central Library', detail: 'Reference & Quiet Hall', xRatio: 0.28, yRatio: 0.54, category: 'Library', footprint: { w: 50, h: 32, type: 'library' }, badgeAlign: 'right', pulseOffset: 4.8 },
-  { id: 'kaapi-kuteera', name: 'Kaapi Kuteera', detail: 'Cafeteria & Commons', xRatio: 0.46, yRatio: 0.64, category: 'Cafeteria', footprint: { w: 48, h: 32, type: 'cafe' }, badgeAlign: 'right', pulseOffset: 0.8 },
-  { id: 'bmssa-block-1', name: 'BMSSA Block', detail: 'Architecture Studios', xRatio: 0.60, yRatio: 0.56, category: 'Academic', footprint: { w: 52, h: 32, type: 'academic' }, badgeAlign: 'left', pulseOffset: 2.0 },
-  { id: 'playground', name: 'Campus Grounds', detail: 'Basketball & Athletics', xRatio: 0.18, yRatio: 0.84, category: 'Sports', footprint: { w: 76, h: 42, type: 'field' }, badgeAlign: 'right', pulseOffset: 3.2 },
+  { id: 'gate', name: 'Main Campus Entry', detail: 'Entry & Perimeter', xRatio: 0.08, yRatio: 0.76, category: 'Entrance', footprint: { w: 40, h: 24, type: 'gate' }, badgeAlign: 'right', pulseOffset: 0 },
+  { id: 'sir-c-v-raman-block', name: 'Sir C. V. Raman Block', detail: 'Academic Block', xRatio: 0.15, yRatio: 0.32, category: 'Academic', footprint: { w: 56, h: 32, type: 'academic' }, badgeAlign: 'right', pulseOffset: 1.2 },
+  { id: 'b-s-narayan-block', name: 'B. S. Narayan Block', detail: 'Academic Block', xRatio: 0.32, yRatio: 0.22, category: 'Academic', footprint: { w: 58, h: 36, type: 'academic' }, badgeAlign: 'right', pulseOffset: 2.4 },
+  { id: 'silver-jubilee-block', name: 'Silver Jubilee Block', detail: 'Academic Block', xRatio: 0.52, yRatio: 0.30, category: 'Academic', footprint: { w: 58, h: 38, type: 'academic' }, badgeAlign: 'left', pulseOffset: 3.6 },
+  { id: 'sir-m-v-block', name: 'Sir M. V. Block', detail: 'Academic Block', xRatio: 0.38, yRatio: 0.44, category: 'Academic', footprint: { w: 50, h: 32, type: 'academic' }, badgeAlign: 'right', pulseOffset: 4.8 },
+  { id: 'kaapi-kuteera', name: 'Kaapi Kuteera', detail: 'Campus Food Spot', xRatio: 0.46, yRatio: 0.64, category: 'Food', footprint: { w: 48, h: 32, type: 'cafe' }, badgeAlign: 'right', pulseOffset: 0.8 },
+  { id: 'bmssa-block-1', name: 'BMSSA Block 1', detail: 'Academic Block', xRatio: 0.60, yRatio: 0.56, category: 'Academic', footprint: { w: 52, h: 32, type: 'academic' }, badgeAlign: 'left', pulseOffset: 2.0 },
+  { id: 'playground', name: 'Playground', detail: 'Outdoor Sports & Recreation', xRatio: 0.18, yRatio: 0.84, category: 'Sports', footprint: { w: 76, h: 42, type: 'field' }, badgeAlign: 'right', pulseOffset: 3.2 },
 ]
 
 const CAMPUS_GRAPH_EDGES = [
   ['gate', 'sir-c-v-raman-block'],
   ['gate', 'playground'],
   ['sir-c-v-raman-block', 'b-s-narayan-block'],
-  ['sir-c-v-raman-block', 'central-library'],
+  ['sir-c-v-raman-block', 'sir-m-v-block'],
   ['b-s-narayan-block', 'silver-jubilee-block'],
-  ['b-s-narayan-block', 'central-library'],
+  ['b-s-narayan-block', 'sir-m-v-block'],
   ['silver-jubilee-block', 'bmssa-block-1'],
   ['silver-jubilee-block', 'kaapi-kuteera'],
-  ['central-library', 'kaapi-kuteera'],
+  ['sir-m-v-block', 'kaapi-kuteera'],
   ['kaapi-kuteera', 'playground'],
   ['kaapi-kuteera', 'bmssa-block-1'],
 ]
 
 const websiteFeaturesTicker = [
   'Interactive Campus Map with Turn-by-Turn GPS Walking Paths',
-  'Search Auditorium, Department Cells & Academic Blocks',
-  'Real-Time Faculty Cabin Timetables & Availability Radar',
-  'Priority Student Urgent Meeting Dispatch & Push Notifications',
-  'College-Wide Official Notice Board & Announcements',
-  'Live Study Spots & Kaapi Kuteera Hangout Check-In',
-  'Campus Fests, Tech Workshops & Hackathon Seat RSVPs',
+  'Search Verified Campus Blocks, Facilities & Recreation Grounds',
+  'Real-Time Walking Route Calculations across Campus Network',
+  'Ready for Backend & Database Authentication Integration',
+  'Clean UI Framework for Student, Faculty & Guest Workspaces',
 ]
 
 /**
@@ -519,61 +517,26 @@ function CampusNetworkCanvas({ darkMode, role, reducedMotion, onSelectNode }) {
 
 export function AuthGate({ onLogin, darkMode, onToggleDark }) {
   const [role, setRole] = useState('student')
-  const [identifier, setIdentifier] = useState(studentProfile.email)
-  const [password, setPassword] = useState('campus2024')
-  const [error, setError] = useState('')
+  const [identifier, setIdentifier] = useState('')
+  const [password, setPassword] = useState('')
+  const [notice, setNotice] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const shouldReduceMotion = useReducedMotion()
 
   const handleRoleSwitch = (nextRole) => {
     setRole(nextRole)
-    setError('')
-    if (nextRole === 'student') {
-      setIdentifier(studentProfile.email)
-    } else {
-      setIdentifier(initialFacultyDirectory[0].email)
-    }
+    setNotice('')
   }
 
   const handleSubmit = (event) => {
     event.preventDefault()
-    const trimmedId = identifier.trim().toLowerCase()
-    if (!trimmedId) {
-      setError('Please provide your college email, USN, or Faculty ID.')
-      return
-    }
-    if (password.trim().length < 4) {
-      setError('Password must be at least 4 characters.')
-      return
-    }
-
     setIsSubmitting(true)
 
+    // Backend authentication integration placeholder
     setTimeout(() => {
-      if (role === 'student') {
-        onLogin({
-          role: 'student',
-          userId: studentProfile.id,
-          name: studentProfile.name,
-          subtitle: `${studentProfile.usn} · ${studentProfile.semester}`,
-        })
-        return
-      }
-
-      const matchedFaculty =
-        initialFacultyDirectory.find(
-          (f) =>
-            f.email.toLowerCase() === trimmedId ||
-            f.facultyCode.toLowerCase() === trimmedId,
-        ) ?? initialFacultyDirectory[0]
-
-      onLogin({
-        role: 'faculty',
-        userId: matchedFaculty.id,
-        name: matchedFaculty.name,
-        subtitle: `${matchedFaculty.facultyCode} · ${matchedFaculty.department}`,
-      })
-    }, 280)
+      setIsSubmitting(false)
+      setNotice('Authentication service is being connected. Backend database integration in progress.')
+    }, 400)
   }
 
   const enterAsGuest = (targetLocationId = null) => {
@@ -582,8 +545,8 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
       onLogin({
         role: 'guest',
         userId: 'guest-user',
-        name: 'New Campus Explorer',
-        subtitle: 'Guest Visitor · Campus Map & Navigation',
+        name: 'Guest Explorer',
+        subtitle: 'Campus Map & Navigation',
         startPage: 'Campus Map',
         targetLocationId,
       })
@@ -930,10 +893,10 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
                           className={`h-10.5 w-full rounded-xl border-2 pl-10 pr-3.5 text-sm font-semibold outline-none transition shadow-xs ${
                             darkMode
                               ? 'border-slate-700 bg-slate-900 text-white placeholder:text-slate-500 focus:border-brand-500'
-                              : 'border-slate-300 bg-white text-slate-950 placeholder:text-slate-500 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15'
+                              : 'border-slate-300 bg-white text-slate-950 placeholder:text-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15'
                           }`}
                           onChange={(e) => setIdentifier(e.target.value)}
-                          placeholder={role === 'student' ? 'jordan.davis@bmsit.in' : 'ananya.rao@bmsit.in'}
+                          placeholder={role === 'student' ? 'Enter college email / USN' : 'Enter institutional email'}
                           type="text"
                           value={identifier}
                         />
@@ -941,17 +904,17 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
                     </label>
 
                     <label className={`block text-xs font-bold ${darkMode ? 'text-slate-300' : 'text-slate-900'}`}>
-                      Campus Password
+                      Password
                       <div className="relative mt-1.5">
                         <Lock size={16} className={`absolute left-3.5 top-1/2 -translate-y-1/2 ${darkMode ? 'text-slate-500' : 'text-slate-700'}`} />
                         <input
                           className={`h-10.5 w-full rounded-xl border-2 pl-10 pr-3.5 text-sm font-semibold outline-none transition shadow-xs ${
                             darkMode
                               ? 'border-slate-700 bg-slate-900 text-white placeholder:text-slate-500 focus:border-brand-500'
-                              : 'border-slate-300 bg-white text-slate-950 placeholder:text-slate-500 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15'
+                              : 'border-slate-300 bg-white text-slate-950 placeholder:text-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15'
                           }`}
                           onChange={(e) => setPassword(e.target.value)}
-                          placeholder="••••••••••••"
+                          placeholder="Enter password"
                           type="password"
                           value={password}
                         />
@@ -959,16 +922,23 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
                     </label>
 
                     <AnimatePresence>
-                      {error && (
-                        <motion.p
+                      {notice && (
+                        <motion.div
                           initial={{ opacity: 0, height: 0 }}
                           animate={{ opacity: 1, height: 'auto' }}
                           exit={{ opacity: 0, height: 0 }}
-                          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-300"
-                          role="alert"
+                          className="rounded-xl border border-brand-500/30 bg-brand-500/10 px-3.5 py-2.5 text-xs font-medium text-brand-700 dark:text-brand-300"
+                          role="status"
                         >
-                          {error}
-                        </motion.p>
+                          <p>{notice}</p>
+                          <button
+                            type="button"
+                            onClick={() => enterAsGuest(null)}
+                            className="mt-1.5 underline font-bold hover:text-brand-800 dark:hover:text-brand-200"
+                          >
+                            Explore campus map as visitor →
+                          </button>
+                        </motion.div>
                       )}
                     </AnimatePresence>
 
@@ -1027,7 +997,7 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
                         />
                       </div>
                       <span className={`mt-1 text-xs font-medium leading-normal ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                        Search auditorium, academic blocks, department cells &amp; walking routes.
+                        Search campus blocks, facilities &amp; calculate walking routes.
                       </span>
                     </button>
                   </div>

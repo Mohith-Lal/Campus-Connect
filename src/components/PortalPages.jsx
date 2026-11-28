@@ -24,7 +24,6 @@ import {
   DAYS_OF_WEEK,
   campusEvents,
   computeFacultyAvailability,
-  studentProfile,
 } from '../data/campusPortalData.js'
 import { BlurText, MagneticButton, SpotlightCard } from './ReactBits.jsx'
 import { Reveal, RevealGroup, RevealItem } from './motion/Reveal.jsx'
@@ -169,8 +168,21 @@ export function FacultyPage({
         </div>
       </Reveal>
 
-      <RevealGroup className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" stagger={0.05}>
-        {filtered.map((prof) => {
+      {filtered.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+            <Users size={24} />
+          </div>
+          <h2 className="mt-4 text-sm font-bold text-slate-800 dark:text-slate-200">
+            No faculty records available
+          </h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Data will be added soon as department directories sync.
+          </p>
+        </div>
+      ) : (
+        <RevealGroup className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" stagger={0.05}>
+          {filtered.map((prof) => {
           const availability = computeFacultyAvailability(prof, selectedDay)
           const myLatestAlert = urgentAlerts.find((a) => a.facultyId === prof.id)
 
@@ -278,6 +290,7 @@ export function FacultyPage({
           )
         })}
       </RevealGroup>
+      )}
 
       {/* Timetable & Urgent Push Alert Modal */}
       <AnimatePresence>
@@ -439,7 +452,20 @@ export function EventsPage({ rsvpIds, onToggleRsvp, onLocateOnMap }) {
         </div>
       </div>
 
-      <RevealGroup className="grid gap-4 md:grid-cols-2" stagger={0.06}>
+      {filteredEvents.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+            <CalendarDays size={24} />
+          </div>
+          <h2 className="mt-4 text-sm font-bold text-slate-800 dark:text-slate-200">
+            No events scheduled
+          </h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Campus event listings and club workshops will be added soon.
+          </p>
+        </div>
+      ) : (
+        <RevealGroup className="grid gap-4 md:grid-cols-2" stagger={0.06}>
         {filteredEvents.map((event) => {
           const isGoing = rsvpIds.includes(event.id)
           const fillPercent = Math.min(100, Math.round(((event.attendees + (isGoing ? 1 : 0)) / event.capacity) * 100))
@@ -522,6 +548,7 @@ export function EventsPage({ rsvpIds, onToggleRsvp, onLocateOnMap }) {
           )
         })}
       </RevealGroup>
+      )}
     </section>
   )
 }
@@ -564,7 +591,20 @@ export function AnnouncementsPage({ announcements, readIds, onToggleRead }) {
         </div>
       </div>
 
-      <div className="space-y-3">
+      {visible.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+            <Megaphone size={24} />
+          </div>
+          <h2 className="mt-4 text-sm font-bold text-slate-800 dark:text-slate-200">
+            No announcements available yet
+          </h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Official notices and circulars will be published here.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
         {visible.map((item) => {
           const isRead = readIds.includes(item.id)
           return (
@@ -614,6 +654,7 @@ export function AnnouncementsPage({ announcements, readIds, onToggleRead }) {
           )
         })}
       </div>
+      )}
     </section>
   )
 }
@@ -645,10 +686,10 @@ export function SettingsPage({
             </span>
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                {session?.name ?? studentProfile.name}
+                {session?.name ?? 'Connected User'}
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                {session?.subtitle ?? `${studentProfile.branch} · ${studentProfile.semester}`}
+                {session?.subtitle ?? 'Campus Connect Account'}
               </p>
             </div>
           </div>
