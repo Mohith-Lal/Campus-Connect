@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Compass,
+  AlertTriangle,
+  ArrowUp,
+  ArrowUpLeft,
+  ArrowUpRight,
+  CornerUpLeft,
+  CornerUpRight,
+  Crosshair,
   LocateFixed,
   MapPin,
-  Navigation,
-  Route,
+  RotateCcw,
   Search,
-  Sparkles,
 } from 'lucide-react'
 import {
   CircleMarker,
@@ -25,9 +29,31 @@ import { getStudentWalkingPaths } from './data/walkingPaths.js'
 import { buildWalkingGraph } from './data/walkingGraph.js'
 import { findShortestPath } from './utils/shortestPath.js'
 import { findNearestWalkingNode } from './utils/nearestWalkingNode.js'
+import { generateNavigationInstructions } from './utils/navigationInstructions.js'
+import { createOffRouteDetector } from './utils/offRouteDetection.js'
 import {
+  createArrivalDetector,
+  updateNavigationDetectors,
+} from './utils/arrivalDetection.js'
+import {
+  calculateReroute,
+  createRerouteCoordinator,
+} from './utils/automaticRerouting.js'
+import {
+  createGpsWatchOptions,
+  getGpsTrackingErrorMessage,
+  isReliableGpsReading,
+} from './utils/gpsTracking.js'
+import {
+  GPS_WATCH_TIMEOUT_MS,
+  DESTINATION_ARRIVAL_CONSECUTIVE_READINGS,
+  DESTINATION_ARRIVAL_RADIUS_METERS,
   MAX_GPS_ACCURACY_METERS,
   MAX_GPS_NETWORK_DISTANCE_METERS,
+  OFF_ROUTE_CONSECUTIVE_READINGS,
+  OFF_ROUTE_DISTANCE_METERS,
+  OFF_ROUTE_RECOVERY_DISTANCE_METERS,
+  ON_ROUTE_RECOVERY_CONSECUTIVE_READINGS,
 } from './utils/navigationConfig.js'
 
 const categories = [
@@ -75,14 +101,14 @@ function WalkingPathsLayer({ geoJson, loading, error }) {
           style={(feature) => ({
             color: feature?.properties?.access === 'private' ? '#dc2626' : '#2563eb',
             weight: 5,
-            opacity: 0.9,
+            opacity: 0.95,
           })}
         />
       )}
       {(loading || error) && (
         <div
           aria-live="polite"
-          className="pointer-events-none absolute bottom-3 right-3 z-[1000] rounded-xl border border-slate-200/80 bg-white/95 px-3 py-2 text-[11px] font-medium text-slate-600 shadow-md backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300"
+          className="pointer-events-none absolute bottom-3 right-3 z-[1000] rounded-lg border border-slate-200/80 bg-white/95 px-3 py-2 text-[10px] font-medium text-slate-500 shadow-sm backdrop-blur-sm"
           role="status"
         >
           {loading ? 'Loading walking paths…' : 'Walking paths could not be loaded.'}
@@ -114,12 +140,43 @@ function NavigationRouteLayer({ route }) {
   )
 }
 
-function UserLocationMarker({ position, accuracy }) {
+function UserLocationMarker({
+  position,
+  accuracy,
+  isTracking,
+  isFollowing,
+  onManualPan,
+}) {
   const map = useMap()
+  const previousMapStateRef = useRef({
+    position: null,
+    isTracking: false,
+    isFollowing: false,
+  })
 
   useEffect(() => {
-    if (position) map.flyTo(position, 18, { duration: 0.7 })
-  }, [map, position])
+    if (!isTracking) return undefined
+
+    map.on('dragstart', onManualPan)
+    return () => map.off('dragstart', onManualPan)
+  }, [isTracking, map, onManualPan])
+
+  useEffect(() => {
+    const previous = previousMapStateRef.current
+    const positionChanged = previous.position !== position
+    const shouldFollow =
+      isTracking &&
+      isFollowing &&
+      (positionChanged ||
+        !previous.isTracking ||
+        !previous.isFollowing)
+    const shouldCenterNewFix = !isTracking && positionChanged
+
+    previousMapStateRef.current = { position, isTracking, isFollowing }
+    if (position && (shouldFollow || shouldCenterNewFix)) {
+      map.flyTo(position, 18, { duration: 0.7 })
+    }
+  }, [isFollowing, isTracking, map, position])
 
   if (!position) return null
 
@@ -159,18 +216,18 @@ function CampusLocationMarker({ location, selected }) {
     <CircleMarker
       ref={markerRef}
       center={location.position}
-      radius={selected ? 12 : 9}
+      radius={9}
       pathOptions={{
         color: '#ffffff',
         weight: 3,
-        fillColor: selected ? '#f59e0b' : '#2563eb',
+        fillColor: '#2563eb',
         fillOpacity: 1,
       }}
     >
       <Popup>
-        <div className="min-w-[190px]">
+        <div className="min-w-[180px]">
           <h2 className="text-sm font-bold text-slate-900">{location.name}</h2>
-          <span className="mt-1 inline-block rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-700">
+          <span className="mt-1 inline-block rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-700">
             {location.category}
           </span>
           <p className="mt-2 text-xs leading-relaxed text-slate-600">
@@ -182,22 +239,65 @@ function CampusLocationMarker({ location, selected }) {
   )
 }
 
-function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = false }) {
+function CampusMap() {
   const [searchTerm, setSearchTerm] = useState('')
   const [activeCategory, setActiveCategory] = useState(null)
   const [isSearchFocused, setIsSearchFocused] = useState(false)
-  const [selectedLocationId, setSelectedLocationId] = useState(initialLocationId)
+  const [selectedLocationId, setSelectedLocationId] = useState(null)
   const [walkingPaths, setWalkingPaths] = useState(null)
   const [walkingPathsLoading, setWalkingPathsLoading] = useState(true)
   const [walkingPathsError, setWalkingPathsError] = useState(false)
-  const [routeDestinationId, setRouteDestinationId] = useState(initialLocationId ?? '')
+  const [routeDestinationId, setRouteDestinationId] = useState('')
   const [routeResult, setRouteResult] = useState(null)
   const [gpsPosition, setGpsPosition] = useState(null)
   const [gpsFix, setGpsFix] = useState(null)
+  const [gpsAccuracy, setGpsAccuracy] = useState(null)
   const [gpsLoading, setGpsLoading] = useState(false)
   const [gpsError, setGpsError] = useState('')
+  const [isNavigating, setIsNavigating] = useState(false)
+  const [isFollowingUser, setIsFollowingUser] = useState(true)
+  const [offRouteState, setOffRouteState] = useState({
+    status: 'checking',
+    reliable: false,
+    distanceMeters: null,
+  })
+  const [rerouteInProgress, setRerouteInProgress] = useState(false)
+  const [rerouteError, setRerouteError] = useState('')
+  const [routeUpdatedMessage, setRouteUpdatedMessage] = useState('')
+  const [arrivalState, setArrivalState] = useState({
+    arrived: false,
+    reliable: false,
+    distanceMeters: null,
+    consecutiveReadings: 0,
+  })
   const searchContainerRef = useRef(null)
-
+  const gpsWatchIdRef = useRef(null)
+  const gpsWatchActiveRef = useRef(false)
+  const navigationSessionRef = useRef(0)
+  const latestRouteRef = useRef(null)
+  const latestDestinationIdRef = useRef(routeDestinationId)
+  const latestReliableGpsRef = useRef(null)
+  const rerouteAttemptedRef = useRef(false)
+  const rerouteCoordinatorRef = useRef(null)
+  if (rerouteCoordinatorRef.current === null) {
+    rerouteCoordinatorRef.current = createRerouteCoordinator()
+  }
+  const offRouteDetectorRef = useRef(null)
+  if (offRouteDetectorRef.current === null) {
+    offRouteDetectorRef.current = createOffRouteDetector({
+      offRouteDistanceMeters: OFF_ROUTE_DISTANCE_METERS,
+      recoveryDistanceMeters: OFF_ROUTE_RECOVERY_DISTANCE_METERS,
+      consecutiveOffRouteReadings: OFF_ROUTE_CONSECUTIVE_READINGS,
+      consecutiveRecoveryReadings: ON_ROUTE_RECOVERY_CONSECUTIVE_READINGS,
+    })
+  }
+  const arrivalDetectorRef = useRef(null)
+  if (arrivalDetectorRef.current === null) {
+    arrivalDetectorRef.current = createArrivalDetector({
+      arrivalRadiusMeters: DESTINATION_ARRIVAL_RADIUS_METERS,
+      consecutiveReadingsRequired: DESTINATION_ARRIVAL_CONSECUTIVE_READINGS,
+    })
+  }
   const graph = useMemo(
     () => (walkingPaths ? buildWalkingGraph(walkingPaths, campusLocations) : null),
     [walkingPaths],
@@ -222,6 +322,18 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
     [matchingLocations],
   )
   const showSearchResults = isSearchFocused && normalizedSearch.length > 0
+  const navigationInstructions = useMemo(
+    () => generateNavigationInstructions(routeResult),
+    [routeResult],
+  )
+
+  useEffect(() => {
+    latestRouteRef.current = routeResult
+  }, [routeResult])
+
+  useEffect(() => {
+    latestDestinationIdRef.current = routeDestinationId
+  }, [routeDestinationId])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -260,23 +372,68 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
     return () => document.removeEventListener('click', handlePointerDown)
   }, [])
 
+  useEffect(
+    () => () => {
+      if (gpsWatchIdRef.current !== null) {
+        navigator.geolocation?.clearWatch(gpsWatchIdRef.current)
+        gpsWatchIdRef.current = null
+      }
+      gpsWatchActiveRef.current = false
+    },
+    [],
+  )
+
   const toggleCategory = (category) =>
     setActiveCategory((current) => (current === category ? null : category))
 
   const selectLocation = (location) => {
     setSelectedLocationId(location.id)
-    setRouteDestinationId(location.id)
     setSearchTerm(location.name)
     setIsSearchFocused(false)
   }
 
+  const stopNavigation = () => {
+    navigationSessionRef.current += 1
+    if (gpsWatchIdRef.current !== null) {
+      navigator.geolocation?.clearWatch(gpsWatchIdRef.current)
+      gpsWatchIdRef.current = null
+    }
+    gpsWatchActiveRef.current = false
+    setIsNavigating(false)
+    setIsFollowingUser(false)
+    setOffRouteState(offRouteDetectorRef.current.reset())
+    setArrivalState(arrivalDetectorRef.current.reset())
+    rerouteAttemptedRef.current = false
+    latestReliableGpsRef.current = null
+    setRerouteInProgress(false)
+  }
+
+  const finishNavigationOnArrival = () => {
+    navigationSessionRef.current += 1
+    if (gpsWatchIdRef.current !== null) {
+      navigator.geolocation?.clearWatch(gpsWatchIdRef.current)
+      gpsWatchIdRef.current = null
+    }
+    gpsWatchActiveRef.current = false
+    setIsNavigating(false)
+    setIsFollowingUser(false)
+    setOffRouteState(offRouteDetectorRef.current.reset())
+    rerouteAttemptedRef.current = false
+    setRerouteInProgress(false)
+    setRerouteError('')
+  }
+
   const requestUserLocation = () => {
+    stopNavigation()
     setGpsError('')
     setGpsFix(null)
     setGpsPosition(null)
+    setGpsAccuracy(null)
+    latestReliableGpsRef.current = null
+    latestRouteRef.current = null
     setRouteResult(null)
 
-    if (!navigator.geolocation) {
+    if (!navigator.geolocation?.getCurrentPosition) {
       setGpsError('This browser does not support location services.')
       return
     }
@@ -285,15 +442,25 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         const position = [coords.latitude, coords.longitude]
-        setGpsPosition({ position, accuracy: coords.accuracy })
         setGpsLoading(false)
+        setGpsAccuracy(coords.accuracy)
 
-        if (!Number.isFinite(coords.accuracy) || coords.accuracy > MAX_GPS_ACCURACY_METERS) {
+        if (!isReliableGpsReading(coords, MAX_GPS_ACCURACY_METERS)) {
+          setOffRouteState((current) => ({
+            ...current,
+            reliable: false,
+            distanceMeters: null,
+          }))
           setGpsError(
-            `GPS accuracy is about ${Math.round(coords.accuracy)} m, which is too imprecise. Move to a clearer location and try again (required accuracy: ${MAX_GPS_ACCURACY_METERS} m or better).`,
+            `GPS accuracy is ${
+              Number.isFinite(coords.accuracy)
+                ? `about ${Math.round(coords.accuracy)} m`
+                : 'unavailable'
+            }, which is too imprecise. Move to a clearer location and try again (required accuracy: ${MAX_GPS_ACCURACY_METERS} m or better).`,
           )
           return
         }
+        setGpsPosition({ position, accuracy: coords.accuracy })
 
         if (!graph) {
           setGpsError('The campus walking network is not ready yet. Please try again shortly.')
@@ -321,41 +488,264 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
       },
       (error) => {
         setGpsLoading(false)
-        const messages = {
-          1: 'Location permission was denied. Allow location access in your browser settings, then try again.',
-          2: 'Your current location is unavailable. Check your device location settings and try again.',
-          3: 'The location request timed out. Try again where GPS reception is clearer.',
-        }
-        setGpsError(messages[error.code] ?? 'Your current location could not be determined.')
+        setGpsError(getGpsTrackingErrorMessage(error.code))
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+      createGpsWatchOptions(GPS_WATCH_TIMEOUT_MS),
     )
+  }
+
+  const attemptReroute = (position, accuracyMeters) => {
+    if (rerouteCoordinatorRef.current.inProgress) return
+
+    const navigationSession = navigationSessionRef.current
+    const currentRoute = latestRouteRef.current
+    const destinationLocationId =
+      currentRoute?.destinationLocationId ?? latestDestinationIdRef.current
+    const destinationNodeId =
+      currentRoute?.destinationNodeId ??
+      graph?.resolveLocationNode(destinationLocationId)
+
+    setRerouteError('')
+    setRouteUpdatedMessage('')
+    setRerouteInProgress(true)
+    rerouteCoordinatorRef.current
+      .run(() =>
+        calculateReroute({
+          graph,
+          position,
+          accuracyMeters,
+          destinationNodeId,
+          destinationLocationId,
+          maximumAccuracyMeters: MAX_GPS_ACCURACY_METERS,
+          maximumNetworkDistanceMeters: MAX_GPS_NETWORK_DISTANCE_METERS,
+          offRouteDetector: offRouteDetectorRef.current,
+        }),
+      )
+      .then((result) => {
+        if (
+          navigationSession !== navigationSessionRef.current ||
+          !gpsWatchActiveRef.current
+        ) {
+          return
+        }
+        if (result.status === 'in-progress') return
+        if (result.status !== 'success') {
+          setRerouteError(result.message)
+          return
+        }
+
+        latestRouteRef.current = result.route
+        setRouteResult(result.route)
+        setGpsPosition({
+          position: [...position],
+          accuracy: accuracyMeters,
+        })
+        setOffRouteState(offRouteDetectorRef.current.reset())
+        rerouteAttemptedRef.current = false
+        setRerouteError('')
+        setRouteUpdatedMessage('Route updated. Follow the new directions.')
+      })
+      .catch((error) => {
+        if (
+          navigationSession !== navigationSessionRef.current ||
+          !gpsWatchActiveRef.current
+        ) {
+          return
+        }
+        setRerouteError(
+          `Rerouting failed: ${
+            error instanceof Error ? error.message : 'unknown routing error'
+          }`,
+        )
+      })
+      .finally(() => setRerouteInProgress(false))
+  }
+
+  const startNavigation = () => {
+    if (
+      isNavigating ||
+      gpsWatchActiveRef.current ||
+      routeResult?.status !== 'found'
+    ) {
+      return
+    }
+
+    if (!navigator.geolocation?.watchPosition) {
+      setGpsError('This browser does not support continuous location tracking.')
+      return
+    }
+
+    setGpsError('')
+    gpsWatchActiveRef.current = true
+    navigationSessionRef.current += 1
+    setIsNavigating(true)
+    setIsFollowingUser(true)
+    setOffRouteState(offRouteDetectorRef.current.reset())
+    setArrivalState(arrivalDetectorRef.current.reset())
+
+    try {
+      gpsWatchIdRef.current = navigator.geolocation.watchPosition(
+        ({ coords }) => {
+          if (!gpsWatchActiveRef.current) return
+          setGpsAccuracy(coords.accuracy)
+          if (!isReliableGpsReading(coords, MAX_GPS_ACCURACY_METERS)) {
+            setArrivalState((current) => ({
+              ...current,
+              reliable: false,
+              distanceMeters: null,
+            }))
+            setOffRouteState((current) => ({
+              ...current,
+              reliable: false,
+              distanceMeters: null,
+            }))
+            setGpsError(
+              `Latest GPS accuracy is ${
+                Number.isFinite(coords.accuracy)
+                  ? `about ${Math.round(coords.accuracy)} m`
+                  : 'unavailable'
+              }. This reading is not being used to update your reliable map position (maximum accepted accuracy: ${MAX_GPS_ACCURACY_METERS} m).`,
+            )
+            return
+          }
+
+          const position = [coords.latitude, coords.longitude]
+          latestReliableGpsRef.current = {
+            position,
+            accuracy: coords.accuracy,
+          }
+          setGpsPosition({ position, accuracy: coords.accuracy })
+          const currentRoute = latestRouteRef.current
+          const currentDestinationId =
+              currentRoute?.destinationLocationId ??
+              latestDestinationIdRef.current
+          const destinationPosition = campusLocations.find(
+              (location) => location.id === currentDestinationId,
+          )?.position
+          const detectionResults = updateNavigationDetectors({
+              arrivalDetector: arrivalDetectorRef.current,
+              offRouteDetector: offRouteDetectorRef.current,
+              position,
+              accuracyMeters: coords.accuracy,
+              destinationPosition,
+              routeCoordinates: currentRoute?.routeCoordinates,
+              maximumAccuracyMeters: MAX_GPS_ACCURACY_METERS,
+          })
+          setArrivalState(detectionResults.arrival)
+          if (detectionResults.arrival.arrived) {
+              finishNavigationOnArrival()
+              return
+          }
+
+          const nextOffRouteState = detectionResults.offRoute
+          setOffRouteState(nextOffRouteState)
+          if (nextOffRouteState.status === 'on-route') {
+            rerouteAttemptedRef.current = false
+            setRerouteError('')
+          } else if (
+            nextOffRouteState.status === 'off-route' &&
+            !rerouteAttemptedRef.current
+          ) {
+            rerouteAttemptedRef.current = true
+            attemptReroute(position, coords.accuracy)
+          }
+          const nearestNode = graph
+            ? findNearestWalkingNode(graph, position)
+            : null
+          if (
+            nearestNode &&
+            nearestNode.distanceMeters > MAX_GPS_NETWORK_DISTANCE_METERS
+          ) {
+            setGpsError(
+              `Your accurate GPS position is ${formatDistance(nearestNode.distanceMeters)} from the nearest mapped walking point. It is not being snapped to the network; your calculated route has not changed.`,
+            )
+            return
+          }
+
+          setGpsError('')
+        },
+        (error) => {
+          if (!gpsWatchActiveRef.current) return
+          setArrivalState((current) => ({
+            ...current,
+            reliable: false,
+            distanceMeters: null,
+          }))
+          setOffRouteState((current) => ({
+            ...current,
+            reliable: false,
+            distanceMeters: null,
+          }))
+          setGpsError(getGpsTrackingErrorMessage(error.code))
+          if (error.code === 1) stopNavigation()
+        },
+        createGpsWatchOptions(GPS_WATCH_TIMEOUT_MS),
+      )
+    } catch (error) {
+      gpsWatchActiveRef.current = false
+      gpsWatchIdRef.current = null
+      setIsNavigating(false)
+      setGpsError(
+        `Continuous location tracking could not start: ${
+          error instanceof Error ? error.message : 'unknown geolocation error'
+        }`,
+      )
+    }
   }
 
   const findRoute = () => {
     if (!graph || !gpsFix || !routeDestinationId) return
 
+    setOffRouteState(offRouteDetectorRef.current.reset())
+    setArrivalState(arrivalDetectorRef.current.reset())
+    rerouteAttemptedRef.current = false
+    setRerouteError('')
+    setRouteUpdatedMessage('')
     const destinationNodeId = graph.resolveLocationNode(routeDestinationId)
     const networkRoute = findShortestPath(graph, gpsFix.nearestNode.nodeId, destinationNodeId)
     if (networkRoute.status !== 'found' && networkRoute.status !== 'same-node') {
+      latestRouteRef.current = networkRoute
       setRouteResult(networkRoute)
       return
     }
 
-    setRouteResult({
+    const route = {
       ...networkRoute,
       status: 'found',
       routeCoordinates: [gpsFix.position, ...networkRoute.routeCoordinates],
       totalDistanceMeters:
         networkRoute.totalDistanceMeters + gpsFix.nearestNode.distanceMeters,
       gpsSnapDistanceMeters: gpsFix.nearestNode.distanceMeters,
-    })
+      destinationNodeId,
+      destinationLocationId: routeDestinationId,
+    }
+    latestRouteRef.current = route
+    setRouteResult(route)
   }
 
   const handleDestinationSelection = (event) => {
-    setRouteDestinationId(event.target.value)
+    stopNavigation()
+    const destinationId = event.target.value
+    latestDestinationIdRef.current = destinationId
+    latestRouteRef.current = null
+    setRouteDestinationId(destinationId)
     setRouteResult(null)
+    setArrivalState(arrivalDetectorRef.current.reset())
+    setRerouteError('')
+    setRouteUpdatedMessage('')
   }
+
+  const retryReroute = () => {
+    const latestFix = latestReliableGpsRef.current
+    if (!latestFix || latestFix.accuracy > MAX_GPS_ACCURACY_METERS) return
+
+    rerouteAttemptedRef.current = true
+    attemptReroute(latestFix.position, latestFix.accuracy)
+  }
+
+  const handleManualMapPan = () => setIsFollowingUser(false)
+
+  const recenterOnUser = () => setIsFollowingUser(true)
 
   const formatDistance = (distanceMeters) =>
     distanceMeters >= 1000
@@ -363,103 +753,20 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
       : `${Math.round(distanceMeters)} m`
 
   return (
-    <section className="animate-fade-up space-y-5">
-      {/* Enhanced Guest Mode Banner with Next-Level Animated Styles */}
-      {isGuestMode && (
-        <div className="relative overflow-hidden rounded-3xl border-2 border-brand-500/40 bg-linear-to-r from-brand-600/15 via-indigo-600/10 to-amber-500/15 p-5 backdrop-blur-xl shadow-xl dark:border-brand-400/30 dark:bg-slate-900/90">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-brand-500/15 blur-3xl" />
-          <div className="pointer-events-none absolute -left-16 -bottom-16 h-48 w-48 rounded-full bg-indigo-500/15 blur-3xl" />
-
-          <div className="relative z-10 flex flex-col gap-4">
-            <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-linear-to-tr from-brand-600 via-indigo-600 to-amber-500 text-white shadow-lg shadow-brand-500/30">
-                  <span className="absolute -inset-1 rounded-2xl bg-linear-to-r from-brand-500 via-indigo-500 to-amber-500 opacity-40 blur-xs animate-pulse" />
-                  <Compass size={24} className="relative z-10 animate-spin-slow" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-display text-base font-extrabold text-slate-950 dark:text-white">
-                      Campus Explorer Mode
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      Guest Navigator Active
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Welcome to BMSIT&amp;M! Click any campus landmark below to focus the map, view departments, and navigate:
-                  </p>
-                </div>
-              </div>
-
-              {/* Quick Visitor Information Pill */}
-              <div className="flex items-center gap-2 rounded-2xl border border-brand-200/80 bg-white/90 px-3.5 py-1.5 text-xs font-bold text-brand-700 shadow-xs dark:border-brand-500/30 dark:bg-slate-800 dark:text-brand-300">
-                <Sparkles size={14} className="text-amber-500 animate-pulse" />
-                <span>Public Visitor Access · GPS Turn-by-Turn</span>
-              </div>
-            </div>
-
-            {/* Quick-Jump Landmark Chips for Guest with active indicator */}
-            <div className="flex flex-wrap gap-2 pt-1 border-t border-brand-500/20 dark:border-slate-800">
-              {[
-                { label: 'B. S. Narayan Block', id: 'b-s-narayan-block' },
-                { label: 'Sir C. V. Raman Block', id: 'sir-c-v-raman-block' },
-                { label: 'Silver Jubilee Block', id: 'silver-jubilee-block' },
-                { label: 'Sir M. V. Block', id: 'sir-m-v-block' },
-                { label: 'BMSSA Block 1', id: 'bmssa-block-1' },
-                { label: 'Playground', id: 'playground' },
-                { label: 'Kaapi Kuteera', id: 'kaapi-kuteera' },
-              ].map((dest) => {
-                const targetLoc = campusLocations.find((l) => l.id === dest.id)
-                const isSelected = selectedLocationId === dest.id
-                return (
-                  <button
-                    key={dest.id}
-                    onClick={() => {
-                      if (targetLoc) selectLocation(targetLoc)
-                    }}
-                    type="button"
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ${
-                      isSelected
-                        ? 'border-brand-600 bg-brand-600 text-white shadow-md shadow-brand-500/30'
-                        : 'border-slate-300 bg-white text-slate-900 shadow-2xs hover:border-brand-600 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-brand-400 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    <MapPin size={13} className={isSelected ? 'text-amber-300' : 'text-brand-600 dark:text-brand-400'} />
-                    <span>{dest.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/70 bg-white p-4.5 sm:p-6 lg:p-7 shadow-sm dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-brand-500/10 blur-2xl" />
-        <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 sm:px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-              <Compass size={12} /> Interactive Wayfinding
-            </span>
-            <h1 className="mt-2 sm:mt-3 text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              Campus Map &amp; Walking Navigator
-            </h1>
-            <p className="mt-1 sm:mt-1.5 max-w-2xl text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Explore BMS Institute of Technology &amp; Management — search academic blocks, courts, and hangout spots or calculate live GPS walking routes.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 rounded-xl sm:rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-mint-500" />
-            {mappableLocations.length} Mapped Locations
-          </div>
-        </div>
+    <section>
+      <div className="mb-6">
+        <p className="mb-2 text-[11px] font-semibold text-slate-400">
+          EXPLORE YOUR SURROUNDINGS
+        </p>
+        <h1 className="text-[27px] font-bold tracking-[-0.04em] text-slate-900 sm:text-[30px]">
+          Campus Map
+        </h1>
+        <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-slate-500">
+          Explore the area around BMS Institute of Technology and Management.
+        </p>
       </div>
 
-      {/* Search + Categories */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="relative z-[1001] w-full lg:max-w-md" ref={searchContainerRef}>
           <label className="relative block">
             <Search
@@ -471,13 +778,13 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
               aria-label="Search the campus map"
               aria-expanded={showSearchResults}
               aria-controls="campus-location-results"
-              className="h-11 w-full rounded-2xl border border-slate-200 bg-white pl-10 pr-4 text-xs text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-xs text-slate-700 shadow-sm shadow-slate-100 outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
               onChange={(event) => {
                 setSearchTerm(event.target.value)
                 setSelectedLocationId(null)
               }}
               onFocus={() => setIsSearchFocused(true)}
-              placeholder="Search campus blocks, parking, sports, facilities..."
+              placeholder="Search places on campus..."
               role="combobox"
               type="search"
               value={searchTerm}
@@ -485,7 +792,7 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
           </label>
           {showSearchResults && (
             <div
-              className="mt-1.5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+              className="mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg shadow-slate-200/70"
               id="campus-location-results"
               role="listbox"
             >
@@ -493,38 +800,24 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
                 matchingLocations.map((location) => (
                   <button
                     key={location.id}
-                    className="flex w-full items-start gap-3 border-b border-slate-100 px-4 py-3.5 text-left transition last:border-b-0 hover:bg-brand-50/80 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
+                    className="flex w-full items-start gap-3 border-b border-slate-100 px-4 py-3 text-left transition last:border-b-0 hover:bg-blue-50/70"
                     onClick={() => selectLocation(location)}
                     role="option"
                     type="button"
                   >
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/20 dark:text-brand-300">
-                      <MapPin size={16} />
-                    </div>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-bold text-slate-900 dark:text-white">
+                    <MapPin size={15} className="mt-0.5 shrink-0 text-blue-600" />
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-semibold text-slate-800">
                         {location.name}
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        {location.description}
+                      <span className="mt-1 block text-[10px] text-slate-400">
+                        {location.category} · {location.description}
                       </span>
-                      {location.facilities?.length > 0 && (
-                        <span className="mt-1 flex flex-wrap gap-1">
-                          {location.facilities.map((fac) => (
-                            <span
-                              key={fac}
-                              className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                            >
-                              {fac}
-                            </span>
-                          ))}
-                        </span>
-                      )}
                     </span>
                   </button>
                 ))
               ) : (
-                <p className="px-4 py-4 text-xs font-medium text-slate-600 dark:text-slate-300" role="status">
+                <p className="px-4 py-4 text-xs text-slate-500" role="status">
                   No campus locations match “{searchTerm}”.
                 </p>
               )}
@@ -532,250 +825,367 @@ function CampusMap({ initialLocationId = null, isGuestMode = false, darkMode = f
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {categories.map((category) => {
-            const isActive = activeCategory === category
-
-            return (
-              <button
-                key={category}
-                aria-pressed={isActive}
-                className={`rounded-full border px-3.5 py-1.5 text-[11px] font-semibold transition ${
-                  isActive
-                    ? 'border-brand-500 bg-brand-600 text-white shadow-sm shadow-brand-500/25'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-brand-500'
-                }`}
-                onClick={() => toggleCategory(category)}
-                type="button"
-              >
-                {category}
-              </button>
-            )
-          })}
-        </div>
+        <button
+          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 shadow-sm shadow-slate-100 transition hover:border-blue-200 hover:text-blue-700"
+          type="button"
+        >
+          <LocateFixed size={16} />
+          Locate me
+        </button>
       </div>
 
-      {/* Walking Directions Panel */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-iris-50 text-iris-600 dark:bg-iris-500/15 dark:text-iris-300">
-              <Route size={18} />
-            </span>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Walking Directions</h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Pin your live GPS location and compute the shortest pedestrian path across campus.
-              </p>
-            </div>
-          </div>
-          {routeResult?.status === 'found' && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-mint-50 px-3 py-1 text-[11px] font-semibold text-mint-700 dark:bg-mint-500/15 dark:text-mint-300">
-              <Sparkles size={12} /> Route Active
-            </span>
-          )}
-        </div>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-[11px] font-semibold text-slate-500">Categories</span>
+        {categories.map((category) => {
+          const isActive = activeCategory === category
 
+          return (
+            <button
+              key={category}
+              aria-pressed={isActive}
+              className={`rounded-full border px-3 py-1.5 text-[10px] font-semibold transition ${
+                isActive
+                  ? 'border-blue-200 bg-blue-50 text-blue-700'
+                  : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
+              }`}
+              onClick={() => toggleCategory(category)}
+              type="button"
+            >
+              {category}
+            </button>
+          )
+        })}
+      </div>
+
+      <section className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-100/60 sm:p-5">
+        <div className="mb-4">
+          <h2 className="text-sm font-bold text-slate-900">Walking directions</h2>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Use your current location to find a route to a connected campus destination.
+          </p>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto] lg:items-end">
-          <label className="block text-[11px] font-bold text-slate-800 dark:text-slate-300">
+          <label className="block text-[11px] font-semibold text-slate-600">
             Destination
             <select
-              className="mt-1.5 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-900 outline-none transition shadow-xs focus:border-brand-600 focus:bg-white focus:ring-4 focus:ring-brand-500/15 [color-scheme:light] dark:[color-scheme:dark] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-slate-700 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
               onChange={handleDestinationSelection}
               value={routeDestinationId}
             >
-              <option
-                value=""
-                style={{ backgroundColor: darkMode ? '#0f172a' : '#ffffff', color: darkMode ? '#f8fafc' : '#0f172a' }}
-                className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-medium"
-              >
-                Select a campus destination
-              </option>
+              <option value="">Select a destination</option>
               {routeLocations.map((location) => (
-                <option
-                  key={location.id}
-                  value={location.id}
-                  style={{ backgroundColor: darkMode ? '#0f172a' : '#ffffff', color: darkMode ? '#f8fafc' : '#0f172a' }}
-                  className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-medium"
-                >
+                <option key={location.id} value={location.id}>
                   {location.name}
                 </option>
               ))}
             </select>
           </label>
           <button
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-brand-300 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-brand-500"
-            disabled={gpsLoading || walkingPathsLoading || walkingPathsError}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-blue-200 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={
+              gpsLoading ||
+              isNavigating ||
+              walkingPathsLoading ||
+              walkingPathsError
+            }
             onClick={requestUserLocation}
             type="button"
           >
             <LocateFixed size={15} />
-            {gpsLoading ? 'Locating…' : 'Use My Location'}
+            {gpsLoading ? 'Getting Location…' : 'Use My Location'}
           </button>
           <button
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 text-xs font-semibold text-white shadow-sm shadow-brand-600/25 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none dark:disabled:bg-slate-700"
-            disabled={!gpsFix || !routeDestinationId || gpsLoading}
+            className="h-10 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+            disabled={
+              !gpsFix || !routeDestinationId || gpsLoading || isNavigating
+            }
             onClick={findRoute}
             type="button"
           >
-            <Navigation size={14} />
             Find Route
           </button>
         </div>
-
         {walkingPathsLoading && (
           <p className="mt-3 text-[11px] text-slate-400" role="status">
-            Preparing the campus walking network…
+            Preparing the walking network…
           </p>
         )}
         {walkingPathsError && (
-          <p className="mt-3 text-[11px] text-rose-600 dark:text-rose-400" role="alert">
+          <p className="mt-3 text-[11px] text-rose-600" role="alert">
             The walking network could not be loaded. Please try again later.
           </p>
         )}
         {gpsError && (
-          <p className="mt-3 text-[11px] text-rose-600 dark:text-rose-400" role="alert">
+          <p className="mt-3 text-[11px] text-rose-600" role="alert">
             {gpsError}
           </p>
         )}
         {gpsFix && !routeResult && (
-          <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400" role="status">
+          <p className="mt-3 text-[11px] text-slate-500" role="status">
             Location ready (accuracy about {Math.round(gpsFix.accuracy)} m). Nearest walking-network point is{' '}
             {formatDistance(gpsFix.nearestNode.distanceMeters)} away.
-            {!routeDestinationId && ' Select a destination, then click Find Route.'}
+            {!routeDestinationId && ' Select a destination, then find a route.'}
           </p>
         )}
         {routeResult?.status === 'found' && (
-          <div className="mt-4 rounded-2xl border border-iris-200/80 bg-iris-50/90 px-4 py-3 dark:border-iris-500/30 dark:bg-iris-500/10">
-            <p className="text-xs font-bold text-iris-900 dark:text-iris-200">
-              Total walking distance: {formatDistance(routeResult.totalDistanceMeters)}
+          <div className="mt-4 rounded-xl bg-violet-50 px-3.5 py-3">
+            <p className="text-xs font-semibold text-violet-900">
+              Walking distance: {formatDistance(routeResult.totalDistanceMeters)}
             </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {arrivalState.arrived ? (
+                <span className="text-xs font-semibold text-emerald-800">
+                  Navigation complete
+                </span>
+              ) : !isNavigating ? (
+                <button
+                  className="h-9 rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white transition hover:bg-violet-800"
+                  onClick={startNavigation}
+                  type="button"
+                >
+                  Start Navigation
+                </button>
+              ) : (
+                <>
+                  <button
+                    className="h-9 rounded-lg border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                    onClick={stopNavigation}
+                    type="button"
+                  >
+                    Stop Navigation
+                  </button>
+                  {!isFollowingUser && (
+                    <button
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                      onClick={recenterOnUser}
+                      type="button"
+                    >
+                      <Crosshair size={14} />
+                      Recenter
+                    </button>
+                  )}
+                  <span className="text-[11px] text-slate-600">
+                    {gpsAccuracy === null
+                      ? 'Waiting for GPS accuracy…'
+                      : Number.isFinite(gpsAccuracy)
+                        ? `Latest GPS accuracy: about ${Math.round(gpsAccuracy)} m`
+                        : 'Latest GPS accuracy is unavailable'}
+                  </span>
+                </>
+              )}
+            </div>
+            {arrivalState.arrived && (
+              <p
+                className="mt-3 rounded-lg bg-emerald-100 px-3 py-2 text-xs font-semibold text-emerald-900"
+                role="status"
+              >
+                You have arrived at your destination!
+              </p>
+            )}
+            {isNavigating && (
+              <div
+                aria-live="polite"
+                className={`mt-3 rounded-lg px-3 py-2 text-[11px] font-medium ${
+                  offRouteState.status === 'off-route' && offRouteState.reliable
+                    ? 'bg-amber-100 text-amber-900'
+                    : offRouteState.status === 'on-route' && offRouteState.reliable
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-slate-100 text-slate-700'
+                }`}
+                role="status"
+              >
+                {!offRouteState.reliable ? (
+                  gpsAccuracy !== null &&
+                  (!Number.isFinite(gpsAccuracy) ||
+                    gpsAccuracy > MAX_GPS_ACCURACY_METERS) ? (
+                    <>Checking location — GPS accuracy insufficient or unavailable (maximum accepted accuracy: {MAX_GPS_ACCURACY_METERS} m).</>
+                  ) : (
+                    <>Checking location… waiting for a reliable GPS reading.</>
+                  )
+                ) : offRouteState.status === 'off-route' ? (
+                  <>
+                    <span className="block font-semibold">
+                      You appear to have moved away from your planned route.
+                    </span>
+                    <span className="mt-0.5 block">
+                      About {formatDistance(offRouteState.distanceMeters)} from the planned route.
+                    </span>
+                  </>
+                ) : offRouteState.status === 'checking' ? (
+                  <>Checking location… confirming whether the position is off route.</>
+                ) : (
+                  <>
+                    On route
+                    {Number.isFinite(offRouteState.distanceMeters) &&
+                      ` · ${formatDistance(offRouteState.distanceMeters)} from planned route`}
+                  </>
+                )}
+              </div>
+            )}
+            {routeUpdatedMessage && (
+              <p
+                className="mt-2 text-[11px] font-semibold text-emerald-800"
+                role="status"
+              >
+                {routeUpdatedMessage}
+              </p>
+            )}
+            {rerouteError && (
+              <div className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-[11px] text-rose-800" role="alert">
+                <p>{rerouteError}</p>
+                <button
+                  className="mt-2 h-8 rounded-md border border-rose-200 bg-white px-2.5 font-semibold text-rose-800 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={
+                    rerouteInProgress ||
+                    !isNavigating ||
+                    !gpsPosition ||
+                    gpsPosition.accuracy > MAX_GPS_ACCURACY_METERS
+                  }
+                  onClick={retryReroute}
+                  type="button"
+                >
+                  {rerouteInProgress ? 'Updating Route…' : 'Try Rerouting Again'}
+                </button>
+              </div>
+            )}
             {routeResult.usesProvisionalConnections && (
-              <p className="mt-1 text-[11px] leading-relaxed text-sun-800 dark:text-sun-300">
+              <p className="mt-1.5 text-[11px] leading-relaxed text-amber-800">
                 This route uses approximate building connections that have not been verified as accessible paths.
               </p>
             )}
-            <p className="mt-1 text-[11px] leading-relaxed text-sun-800 dark:text-sun-300">
-              GPS start is joined to the mapped network with a {formatDistance(routeResult.gpsSnapDistanceMeters)} straight-line connection.
+            <p className="mt-1.5 text-[11px] leading-relaxed text-amber-800">
+              The GPS start is joined to the mapped network with a {formatDistance(routeResult.gpsSnapDistanceMeters)} straight-line connection. This segment is approximate and may not follow a physical path.
             </p>
+            <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
+              Instructions are approximate and based on mapped route geometry; verify the path as you walk.
+            </p>
+            {navigationInstructions.length > 0 && (
+              <ol aria-label="Walking instructions" className="mt-3 space-y-2">
+                {navigationInstructions.map((instruction, index) => {
+                  const DirectionIcon = {
+                    continue: ArrowUp,
+                    'bear-left': ArrowUpLeft,
+                    'turn-left': CornerUpLeft,
+                    'bear-right': ArrowUpRight,
+                    'turn-right': CornerUpRight,
+                    'u-turn': RotateCcw,
+                    'provisional-connection': AlertTriangle,
+                    'gps-snap': AlertTriangle,
+                    arrival: MapPin,
+                  }[instruction.type]
+                  const isArrival = instruction.type === 'arrival'
+
+                  return (
+                    <li
+                      key={`${instruction.type}-${index}`}
+                      className="flex items-start gap-2 rounded-lg bg-white/80 px-2.5 py-2 text-[11px] text-slate-700"
+                    >
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[10px] font-bold text-violet-800">
+                        {index + 1}
+                      </span>
+                      <DirectionIcon
+                        aria-hidden="true"
+                        className={`mt-0.5 shrink-0 ${
+                          instruction.type.includes('provisional') || instruction.type === 'gps-snap'
+                            ? 'text-amber-600'
+                            : 'text-violet-700'
+                        }`}
+                        size={15}
+                      />
+                      <span className="min-w-0 flex-1 leading-relaxed">
+                        {instruction.text}
+                      </span>
+                      {!isArrival && (
+                        <span className="shrink-0 font-semibold text-slate-500">
+                          {formatDistance(instruction.distanceMeters)}
+                        </span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
           </div>
         )}
         {routeResult?.status === 'no-route' && (
-          <p className="mt-3 text-[11px] text-sun-700 dark:text-sun-400" role="status">
+          <p className="mt-3 text-[11px] text-amber-700" role="status">
             No walking route is available between these locations in the current network.
           </p>
         )}
         {routeResult?.status === 'same-node' && (
-          <p className="mt-3 text-[11px] text-sun-700 dark:text-sun-400" role="status">
+          <p className="mt-3 text-[11px] text-amber-700" role="status">
             These locations resolve to the same network access point, so no separate route is needed.
           </p>
         )}
         {routeResult &&
           !['found', 'no-route', 'same-node'].includes(routeResult.status) && (
-            <p className="mt-3 text-[11px] text-rose-600 dark:text-rose-400" role="alert">
+            <p className="mt-3 text-[11px] text-rose-600" role="alert">
               The route could not be calculated from the current walking network.
             </p>
           )}
       </section>
 
-      {/* Map + Quick-Jump Building Strip */}
-      <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
-        <div className="relative h-[min(65vh,640px)] min-h-[360px] sm:min-h-[440px] overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-slate-100 shadow-md dark:border-slate-800 dark:bg-slate-900">
-          <MapContainer
-            center={campusCenter}
-            className="h-full w-full"
-            zoom={16}
-            scrollWheelZoom
-          >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
-            <WalkingPathsLayer
-              geoJson={walkingPaths}
-              loading={walkingPathsLoading}
-              error={walkingPathsError}
-            />
-            <FitLocationBounds locations={mappableLocations} />
-            <Pane name="campusConnectionsPane" style={{ zIndex: 375 }}>
-              {mappableLocations.map((location) => {
-                const networkPosition = campusConnections[location.id]
-                if (!networkPosition) return null
-
-                return (
-                  <Polyline
-                    key={location.id}
-                    positions={[location.position, networkPosition]}
-                    pathOptions={{
-                      color: '#f97316',
-                      weight: 3,
-                      opacity: 0.9,
-                      dashArray: '7 7',
-                    }}
-                    interactive={false}
-                  />
-                )
-              })}
-            </Pane>
-            <NavigationRouteLayer route={routeResult} />
-            <UserLocationMarker
-              position={gpsPosition?.position}
-              accuracy={gpsPosition?.accuracy ?? 0}
-            />
-            {mappableLocations.map((location) => (
-              <CampusLocationMarker
-                key={location.id}
-                location={location}
-                selected={location.id === selectedLocationId}
-              />
-            ))}
-          </MapContainer>
-          <div className="pointer-events-none absolute left-3 top-3 z-[1000] flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white/95 px-3 py-2 text-[11px] font-semibold text-slate-700 shadow-md backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200">
-            <MapPin size={14} className="text-brand-600 dark:text-brand-400" />
-            BMS Institute of Technology &amp; Management
-          </div>
-        </div>
-
-        {/* Quick-Jump Campus Landmarks */}
-        <aside className="flex flex-col rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/90">
-          <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">
-            Quick Jump
-          </h3>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            Tap a landmark to focus &amp; set as route target.
-          </p>
-          <div className="mt-3 flex-1 space-y-2 overflow-y-auto pr-1 max-h-[520px]">
+      <div className="relative h-[min(62vh,680px)] min-h-[420px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm shadow-slate-200/50">
+        <MapContainer
+          center={campusCenter}
+          className="h-full w-full"
+          zoom={16}
+          scrollWheelZoom
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <WalkingPathsLayer
+            geoJson={walkingPaths}
+            loading={walkingPathsLoading}
+            error={walkingPathsError}
+          />
+          <FitLocationBounds locations={mappableLocations} />
+          <Pane name="campusConnectionsPane" style={{ zIndex: 375 }}>
             {mappableLocations.map((location) => {
-              const isSelected = location.id === selectedLocationId
+              const networkPosition = campusConnections[location.id]
+              if (!networkPosition) return null
+
               return (
-                <button
+                <Polyline
                   key={location.id}
-                  onClick={() => selectLocation(location)}
-                  type="button"
-                  className={`w-full rounded-2xl border p-3 text-left transition ${
-                    isSelected
-                      ? 'border-brand-500 bg-brand-50/80 dark:border-brand-500 dark:bg-brand-500/15'
-                      : 'border-slate-100 bg-slate-50/60 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
-                      {location.name}
-                    </span>
-                    <MapPin
-                      size={13}
-                      className={isSelected ? 'text-sun-500' : 'text-slate-400'}
-                    />
-                  </div>
-                  <span className="mt-1 inline-block text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                    {location.category}
-                  </span>
-                </button>
+                  positions={[location.position, networkPosition]}
+                  pathOptions={{
+                    color: '#f97316',
+                    weight: 3,
+                    opacity: 0.9,
+                    dashArray: '7 7',
+                  }}
+                  interactive={false}
+                />
               )
             })}
-          </div>
-        </aside>
+          </Pane>
+          <NavigationRouteLayer route={routeResult} />
+          <UserLocationMarker
+            position={gpsPosition?.position}
+            accuracy={gpsPosition?.accuracy ?? 0}
+            isTracking={isNavigating}
+            isFollowing={isFollowingUser}
+            onManualPan={handleManualMapPan}
+          />
+          {mappableLocations.map((location) => (
+            <CampusLocationMarker
+              key={location.id}
+              location={location}
+              selected={location.id === selectedLocationId}
+            />
+          ))}
+        </MapContainer>
+        <div className="pointer-events-none absolute left-3 top-3 z-[1000] flex items-center gap-2 rounded-lg border border-slate-200/80 bg-white/95 px-3 py-2 text-[10px] font-medium text-slate-600 shadow-sm backdrop-blur-sm">
+          <MapPin size={13} className="text-blue-600" />
+          BMS Institute of Technology and Management
+        </div>
       </div>
+      <p className="mt-2 text-[10px] text-slate-400">
+        Map data © OpenStreetMap contributors. Location services are coming soon.
+      </p>
     </section>
   )
 }
