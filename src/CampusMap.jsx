@@ -230,9 +230,11 @@ function CampusLocationMarker({ location, selected }) {
           <span className="mt-1 inline-block rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-700">
             {location.category}
           </span>
-          <p className="mt-2 text-xs leading-relaxed text-slate-600">
-            {location.description}
-          </p>
+          {location.description && (
+            <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              {location.description}
+            </p>
+          )}
         </div>
       </Popup>
     </CircleMarker>
@@ -811,7 +813,8 @@ function CampusMap() {
                         {location.name}
                       </span>
                       <span className="mt-1 block text-[10px] text-slate-400">
-                        {location.category} · {location.description}
+                        {location.category}
+                        {location.description ? ` · ${location.description}` : ''}
                       </span>
                     </span>
                   </button>
