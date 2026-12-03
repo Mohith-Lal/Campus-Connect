@@ -22,6 +22,31 @@ const statusLabels = {
   busy: { label: 'Busy / Meeting', badge: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', dot: 'bg-rose-500' },
 }
 
+function FacultyEmptyState({ title, description, onNavigate }) {
+  return (
+    <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+        <Users size={24} />
+      </div>
+      <h2 className="mt-4 text-sm font-bold text-slate-800 dark:text-slate-200">
+        {title}
+      </h2>
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        {description}
+      </p>
+      {onNavigate && (
+        <button
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-700"
+          onClick={() => onNavigate('Campus Map')}
+          type="button"
+        >
+          <Compass size={14} /> Explore Campus Map
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function FacultyDashboard({
   faculty,
   urgentAlerts,
@@ -35,24 +60,42 @@ export function FacultyDashboard({
   const [noticeCategory, setNoticeCategory] = useState('ACADEMIC')
   const [noticeBody, setNoticeBody] = useState('')
 
-  const facultyData = faculty ?? {
-    id: 'fac-current',
-    name: 'Faculty Member',
-    department: 'Department',
-    role: 'Faculty',
-    office: 'Cabin',
-    facultyCode: 'FAC',
-    liveStatus: 'available',
-    timetable: [],
+  const myAlerts = useMemo(
+    () => (faculty ? (urgentAlerts ?? []).filter((a) => a.facultyId === faculty.id) : []),
+    [urgentAlerts, faculty],
+  )
+
+  if (!faculty) {
+    return (
+      <div className="space-y-6">
+        <section className="campus-hero-mesh rounded-3xl p-6 text-white shadow-lg sm:p-8">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11px] font-semibold text-sky-200">
+            <Users size={13} /> Faculty Workspace
+          </span>
+          <h1 className="font-display mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Faculty Portal
+          </h1>
+          <p className="mt-2 max-w-xl text-sm text-slate-200">
+            No information available yet. Faculty profiles, office hours, and timetable controls will appear once connected to the backend.
+          </p>
+        </section>
+        <FacultyEmptyState
+          description="Data will be added soon once institutional faculty accounts are connected."
+          onNavigate={onNavigate}
+          title="No faculty profile available yet"
+        />
+      </div>
+    )
   }
 
-  const myAlerts = useMemo(
-    () => (urgentAlerts ?? []).filter((a) => a.facultyId === facultyData.id),
-    [urgentAlerts, facultyData.id],
-  )
   const pendingAlerts = myAlerts.filter((a) => a.status === 'pending')
-  const mondaySlots = (facultyData.timetable ?? []).filter((s) => s.day === 'Mon')
-  const currentStatus = statusLabels[facultyData.liveStatus] ?? statusLabels.available
+  const timetable = Array.isArray(faculty.timetable) ? faculty.timetable : []
+  const mondaySlots = timetable.filter((s) => s.day === 'Mon')
+  const currentStatus = statusLabels[faculty.liveStatus] ?? {
+    label: 'Status unavailable',
+    badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+    dot: 'bg-slate-400',
+  }
 
   const handlePublish = (event) => {
     event.preventDefault()
@@ -61,7 +104,7 @@ export function FacultyDashboard({
       title: noticeTitle.trim(),
       category: noticeCategory,
       summary: noticeBody.trim(),
-      author: `${facultyData.name} (${facultyData.department})`,
+      author: faculty.department ? `${faculty.name} (${faculty.department})` : faculty.name,
     })
     setNoticeTitle('')
     setNoticeBody('')
@@ -74,17 +117,19 @@ export function FacultyDashboard({
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-3">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11px] font-semibold text-sky-200">
-              <Users size={13} /> Faculty Workspace · {facultyData.department}
+              <Users size={13} /> Faculty Workspace{faculty.department ? ` · ${faculty.department}` : ''}
             </span>
             <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
               Welcome back,{' '}
               <span className="font-editorial text-spectral italic font-normal text-3xl sm:text-4xl">
-                {facultyData.name}
+                {faculty.name}
               </span>
             </h1>
-            <p className="max-w-xl text-sm text-slate-200">
-              {facultyData.role} · {facultyData.office}
-            </p>
+            {(faculty.role || faculty.office) && (
+              <p className="max-w-xl text-sm text-slate-200">
+                {[faculty.role, faculty.office].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </div>
 
           <div className="rounded-2xl border border-white/15 bg-slate-950/45 p-4 backdrop-blur-md lg:min-w-[300px]">
@@ -93,7 +138,7 @@ export function FacultyDashboard({
             </p>
             <div className="mt-2.5 flex flex-wrap gap-2">
               {(['available', 'in-class', 'busy']).map((statusKey) => {
-                const active = facultyData.liveStatus === statusKey
+                const active = faculty.liveStatus === statusKey
                 return (
                   <button
                     key={statusKey}
@@ -102,7 +147,7 @@ export function FacultyDashboard({
                         ? 'bg-amber-400 text-slate-950 shadow-sm'
                         : 'bg-white/10 text-white hover:bg-white/20'
                     }`}
-                    onClick={() => onChangeLiveStatus(facultyData.id, statusKey)}
+                    onClick={() => onChangeLiveStatus(faculty.id, statusKey)}
                     type="button"
                   >
                     {statusKey === 'available' ? 'Available' : statusKey === 'in-class' ? 'In Class' : 'Busy'}
@@ -126,7 +171,7 @@ export function FacultyDashboard({
             </div>
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cabin Office</span>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white">{facultyData.office}</p>
+              <p className="text-sm font-extrabold text-slate-900 dark:text-white">{faculty.office || 'Not assigned yet'}</p>
             </div>
           </div>
           <button
@@ -144,7 +189,7 @@ export function FacultyDashboard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Weekly Lectures</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{(facultyData.timetable ?? []).length} Teaching Slots</p>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{timetable.length} Teaching Slots</p>
           </div>
         </div>
 
@@ -164,7 +209,9 @@ export function FacultyDashboard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Faculty Code</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{facultyData.facultyCode} · {facultyData.department}</p>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {[faculty.facultyCode, faculty.department].filter(Boolean).join(' · ') || 'Not assigned yet'}
+            </p>
           </div>
         </div>
       </div>
@@ -211,7 +258,7 @@ export function FacultyDashboard({
         <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <CalendarDays size={18} className="text-blue-600 dark:text-blue-400" />
           <p className="font-display mt-3 text-2xl font-extrabold text-slate-900 dark:text-white">
-            {faculty.timetable.length}
+            {timetable.length}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">Weekly Timetable Slots</p>
         </div>
@@ -225,7 +272,7 @@ export function FacultyDashboard({
         <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <Megaphone size={18} className="text-emerald-600 dark:text-emerald-400" />
           <p className="font-display mt-3 text-2xl font-extrabold text-slate-900 dark:text-white">
-            {announcements.length}
+            {(announcements ?? []).length}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">College-Wide Notices</p>
         </div>
@@ -266,31 +313,37 @@ export function FacultyDashboard({
           </div>
 
           <div className="space-y-2.5">
-            {mondaySlots.map((slot) => (
-              <div
-                key={slot.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="font-mono-code rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-xs dark:bg-slate-900 dark:text-slate-200">
-                    {slot.time}
-                  </span>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900 dark:text-white">{slot.title}</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{slot.room}</p>
-                  </div>
-                </div>
-                <span
-                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
-                    slot.type === 'office-hours'
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
-                      : 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
-                  }`}
+            {mondaySlots.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                No schedule available yet. Data will be added soon.
+              </p>
+            ) : (
+              mondaySlots.map((slot) => (
+                <div
+                  key={slot.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50"
                 >
-                  {slot.type === 'office-hours' ? 'Open for Students' : slot.type}
-                </span>
-              </div>
-            ))}
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono-code rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-xs dark:bg-slate-900 dark:text-slate-200">
+                      {slot.time}
+                    </span>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">{slot.title}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{slot.room}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                      slot.type === 'office-hours'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                        : 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
+                    }`}
+                  >
+                    {slot.type === 'office-hours' ? 'Open for Students' : slot.type}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -363,17 +416,33 @@ export function FacultyTimetablePage({ faculty, onToggleSlotType, onAddSlot }) {
   const [selectedDay, setSelectedDay] = useState('Mon')
   const [newTime, setNewTime] = useState('16:00 – 17:00')
   const [newTitle, setNewTitle] = useState('')
-  const [newRoom, setNewRoom] = useState((faculty?.office ?? 'Cabin').split(',')[0])
+  const [newRoom, setNewRoom] = useState(faculty?.office?.split(',')[0] ?? '')
   const [newType, setNewType] = useState('office-hours')
 
-  const facultyData = faculty ?? {
-    id: 'fac-current',
-    name: 'Faculty Member',
-    office: 'Cabin',
-    timetable: [],
+  if (!faculty) {
+    return (
+      <section className="space-y-6">
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+            <CalendarDays size={12} /> Personal Timetable
+          </span>
+          <h1 className="font-display mt-3 text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
+            Weekly Teaching &amp; Availability Schedule
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Manage teaching slots and office hours once faculty accounts are synced.
+          </p>
+        </div>
+        <FacultyEmptyState
+          description="No information available yet. Data will be added soon once faculty accounts are connected."
+          title="No faculty timetable available"
+        />
+      </section>
+    )
   }
 
-  const daySlots = (facultyData.timetable ?? []).filter((s) => s.day === selectedDay)
+  const timetable = Array.isArray(faculty.timetable) ? faculty.timetable : []
+  const daySlots = timetable.filter((s) => s.day === selectedDay)
 
   const handleAdd = (event) => {
     event.preventDefault()
@@ -383,7 +452,7 @@ export function FacultyTimetablePage({ faculty, onToggleSlotType, onAddSlot }) {
       day: selectedDay,
       time: newTime,
       title: newTitle.trim(),
-      room: newRoom.trim() || 'Cabin',
+      room: newRoom.trim() || 'Room TBD',
       type: newType,
     })
     setNewTitle('')
@@ -535,8 +604,8 @@ export function FacultyNotificationsPage({
   onEnablePush,
   pushPermission,
 }) {
-  const facultyId = faculty?.id ?? 'fac-current'
-  const myAlerts = (urgentAlerts ?? []).filter((a) => a.facultyId === facultyId)
+  const myAlerts = faculty ? (urgentAlerts ?? []).filter((a) => a.facultyId === faculty.id) : []
+  const visibleAnnouncements = announcements ?? []
 
   return (
     <section className="space-y-6">
@@ -573,8 +642,12 @@ export function FacultyNotificationsPage({
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
             <AlertTriangle size={18} className="text-amber-500" /> Urgent Student Meeting Requests
           </h2>
-          {myAlerts.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-700">
+          {!faculty ? (
+            <p className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+              No information available yet. Data will be added soon once a faculty account is connected.
+            </p>
+          ) : myAlerts.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
               No urgent student alerts right now.
             </p>
           ) : (
@@ -631,21 +704,27 @@ export function FacultyNotificationsPage({
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
             <Megaphone size={18} className="text-blue-600" /> College-Wide Announcements
           </h2>
-          {announcements.map((item) => (
-            <div
-              key={item.id}
-              className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
-                  {item.category}
-                </span>
-                <span className="text-[11px] text-slate-400">{item.time}</span>
+          {visibleAnnouncements.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+              No announcements available yet. Official notices and circulars will be published here.
+            </p>
+          ) : (
+            visibleAnnouncements.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                    {item.category}
+                  </span>
+                  <span className="text-[11px] text-slate-400">{item.time}</span>
+                </div>
+                <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">{item.title}</h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{item.summary}</p>
               </div>
-              <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">{item.title}</h3>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{item.summary}</p>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     </section>

@@ -9,6 +9,8 @@ export const campusTickerItems = []
 
 export const campusEvents = []
 
+export const campusStudySpots = []
+
 export const initialAnnouncements = []
 
 export const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']

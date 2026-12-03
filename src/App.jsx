@@ -41,8 +41,10 @@ import { Reveal, RevealGroup, RevealItem } from './components/motion/Reveal.jsx'
 import { SectionHeader } from './components/motion/Tilt.jsx'
 import { Sidebar } from './components/shell/Sidebar.jsx'
 import { TopBar } from './components/shell/TopBar.jsx'
+import campusLocations from './data/campusLocations.js'
 import {
   campusEvents,
+  campusStudySpots,
   campusTickerItems,
   initialAnnouncements,
   initialFacultyDirectory,
@@ -93,18 +95,87 @@ const toneStyles = {
   emerald: 'bg-mint-50 text-mint-600 dark:bg-mint-500/15 dark:text-mint-300',
 }
 
-const studySpots = [
-  { id: 'spot-lib', name: 'Central Library Pods', status: 'Information updates soon' },
-  { id: 'spot-kaapi', name: 'Campus Cafeteria', status: 'Information updates soon' },
-  { id: 'spot-lab', name: 'Innovation Hub', status: 'Information updates soon' },
+const STORAGE_VERSION_KEY = 'cc-storage-version'
+const CURRENT_STORAGE_VERSION = '2026-api-ready-v1'
+const PORTAL_DATA_STORAGE_KEYS = [
+  'cc-session',
+  'cc-faculty-list',
+  'cc-announcements',
+  'cc-urgent-alerts',
 ]
+const LEGACY_DEMO_IDS = new Set([
+  'fac-1',
+  'fac-2',
+  'fac-3',
+  'fac-4',
+  'fac-5',
+  'fac-6',
+  'ann-1',
+  'ann-2',
+  'ann-3',
+  'ann-4',
+  'ann-5',
+  'alert-1',
+  'alert-2',
+  'alert-3',
+  'stu-1',
+])
+function clearLegacyDemoStorage() {
+  try {
+    if (localStorage.getItem(STORAGE_VERSION_KEY) !== CURRENT_STORAGE_VERSION) {
+      PORTAL_DATA_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key))
+      localStorage.setItem(STORAGE_VERSION_KEY, CURRENT_STORAGE_VERSION)
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
-function readStoredJson(key, fallback) {
+function isLegacyDemoEntry(item) {
+  if (!item || typeof item !== 'object') return false
+  return (
+    LEGACY_DEMO_IDS.has(item.id) ||
+    LEGACY_DEMO_IDS.has(item.userId) ||
+    LEGACY_DEMO_IDS.has(item.facultyId)
+  )
+}
+
+function readStoredList(key, fallback) {
   try {
     const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : fallback
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return fallback
+    const cleaned = parsed.filter((item) => !isLegacyDemoEntry(item))
+    if (cleaned.length !== parsed.length) {
+      if (cleaned.length === 0) {
+        localStorage.removeItem(key)
+      } else {
+        localStorage.setItem(key, JSON.stringify(cleaned))
+      }
+    }
+    return cleaned
   } catch {
     return fallback
+  }
+}
+
+function readStoredSession() {
+  try {
+    const raw = localStorage.getItem('cc-session')
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || isLegacyDemoEntry(parsed)) {
+      localStorage.removeItem('cc-session')
+      return null
+    }
+    if (parsed.role !== 'guest') {
+      localStorage.removeItem('cc-session')
+      return null
+    }
+    return parsed
+  } catch {
+    return null
   }
 }
 
@@ -170,6 +241,11 @@ function StudentDashboard({
     clubRole: 'Profile details will sync with registration records',
   }
 
+  const mappedCampusSpotsCount = useMemo(
+    () => campusLocations.filter((location) => Array.isArray(location.position)).length,
+    [],
+  )
+  const visibleStudySpots = campusStudySpots
   const liveClass = todayClasses.find((cls) => cls.status === 'live') ?? todayClasses[0] ?? null
   const creditPercent = profile.totalCredits > 0
     ? Math.round((profile.creditsEarned / profile.totalCredits) * 100)
@@ -505,7 +581,7 @@ function StudentDashboard({
             <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <Building2 size={18} className="text-brand-600 dark:text-brand-400" />
               <p className="font-display mt-3 text-2xl font-extrabold text-slate-900 dark:text-white">
-                <CountUpNumber value={12} />
+                <CountUpNumber value={mappedCampusSpotsCount} />
               </p>
               <p className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
                 Mapped Campus Spots
@@ -533,35 +609,46 @@ function StudentDashboard({
               </span>
             </div>
             <div className="space-y-2">
-              {studySpots.map((spot) => {
-                const checkedIn = checkedInSpot === spot.id
-                return (
-                  <div
-                    key={spot.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
-                        {spot.name}
-                      </p>
-                      <p className="text-[10px] text-slate-600 dark:text-slate-400">
-                        {spot.status}
-                      </p>
-                    </div>
-                    <button
-                      className={`rounded-xl px-2.5 py-1 text-[10px] font-bold transition ${
-                        checkedIn
-                          ? 'bg-mint-600 text-white'
-                          : 'border border-slate-200 bg-white text-slate-700 hover:border-brand-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                      }`}
-                      onClick={() => onCheckInSpot(spot.id, spot.name)}
-                      type="button"
+              {visibleStudySpots.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-4 text-center dark:border-slate-700 dark:bg-slate-800/40">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    No information available yet
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    Verified campus hangout and study spots will be added soon.
+                  </p>
+                </div>
+              ) : (
+                visibleStudySpots.map((spot) => {
+                  const checkedIn = checkedInSpot === spot.id
+                  return (
+                    <div
+                      key={spot.id}
+                      className="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"
                     >
-                      {checkedIn ? 'Checked In' : 'Check In'}
-                    </button>
-                  </div>
-                )
-              })}
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                          {spot.name}
+                        </p>
+                        <p className="text-[10px] text-slate-600 dark:text-slate-400">
+                          {spot.status}
+                        </p>
+                      </div>
+                      <button
+                        className={`rounded-xl px-2.5 py-1 text-[10px] font-bold transition ${
+                          checkedIn
+                            ? 'bg-mint-600 text-white'
+                            : 'border border-slate-200 bg-white text-slate-700 hover:border-brand-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                        }`}
+                        onClick={() => onCheckInSpot(spot.id, spot.name)}
+                        type="button"
+                      >
+                        {checkedIn ? 'Checked In' : 'Check In'}
+                      </button>
+                    </div>
+                  )
+                })
+              )}
             </div>
           </div>
         </div>
@@ -691,16 +778,22 @@ function StudentDashboard({
 }
 
 function App() {
-  const [session, setSession] = useState(() => readStoredJson('cc-session', null))
-  const [facultyList, setFacultyList] = useState(() =>
-    readStoredJson('cc-faculty-list', initialFacultyDirectory),
-  )
-  const [announcements, setAnnouncements] = useState(() =>
-    readStoredJson('cc-announcements', initialAnnouncements),
-  )
-  const [urgentAlerts, setUrgentAlerts] = useState(() =>
-    readStoredJson('cc-urgent-alerts', initialUrgentAlerts),
-  )
+  const [session, setSession] = useState(() => {
+    clearLegacyDemoStorage()
+    return readStoredSession()
+  })
+  const [facultyList, setFacultyList] = useState(() => {
+    clearLegacyDemoStorage()
+    return readStoredList('cc-faculty-list', initialFacultyDirectory)
+  })
+  const [announcements, setAnnouncements] = useState(() => {
+    clearLegacyDemoStorage()
+    return readStoredList('cc-announcements', initialAnnouncements)
+  })
+  const [urgentAlerts, setUrgentAlerts] = useState(() => {
+    clearLegacyDemoStorage()
+    return readStoredList('cc-urgent-alerts', initialUrgentAlerts)
+  })
 
   const [activePage, setActivePage] = useState('Dashboard')
   const [mapFocusLocationId, setMapFocusLocationId] = useState(null)
@@ -770,10 +863,29 @@ function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('cc-session', JSON.stringify(session))
-      localStorage.setItem('cc-faculty-list', JSON.stringify(facultyList))
-      localStorage.setItem('cc-announcements', JSON.stringify(announcements))
-      localStorage.setItem('cc-urgent-alerts', JSON.stringify(urgentAlerts))
+      if (session) {
+        localStorage.setItem('cc-session', JSON.stringify(session))
+      } else {
+        localStorage.removeItem('cc-session')
+      }
+
+      if (facultyList.length > 0) {
+        localStorage.setItem('cc-faculty-list', JSON.stringify(facultyList))
+      } else {
+        localStorage.removeItem('cc-faculty-list')
+      }
+
+      if (announcements.length > 0) {
+        localStorage.setItem('cc-announcements', JSON.stringify(announcements))
+      } else {
+        localStorage.removeItem('cc-announcements')
+      }
+
+      if (urgentAlerts.length > 0) {
+        localStorage.setItem('cc-urgent-alerts', JSON.stringify(urgentAlerts))
+      } else {
+        localStorage.removeItem('cc-urgent-alerts')
+      }
     } catch {
       // ignore storage errors
     }
@@ -782,12 +894,12 @@ function App() {
   // Sync across tabs if Student & Faculty are open simultaneously
   useEffect(() => {
     const onStorage = (event) => {
-      if (event.key === 'cc-faculty-list' && event.newValue) {
-        setFacultyList(JSON.parse(event.newValue))
-      } else if (event.key === 'cc-announcements' && event.newValue) {
-        setAnnouncements(JSON.parse(event.newValue))
-      } else if (event.key === 'cc-urgent-alerts' && event.newValue) {
-        setUrgentAlerts(JSON.parse(event.newValue))
+      if (event.key === 'cc-faculty-list') {
+        setFacultyList(event.newValue ? readStoredList('cc-faculty-list', []) : [])
+      } else if (event.key === 'cc-announcements') {
+        setAnnouncements(event.newValue ? readStoredList('cc-announcements', []) : [])
+      } else if (event.key === 'cc-urgent-alerts') {
+        setUrgentAlerts(event.newValue ? readStoredList('cc-urgent-alerts', []) : [])
       }
     }
     window.addEventListener('storage', onStorage)
@@ -904,6 +1016,7 @@ function App() {
   }
 
   const handleChangeLiveStatus = (facultyId, liveStatus) => {
+    if (!facultyId) return
     setFacultyList((prev) =>
       prev.map((f) => (f.id === facultyId ? { ...f, liveStatus } : f)),
     )
@@ -911,12 +1024,14 @@ function App() {
   }
 
   const handleToggleSlotType = (facultyId, slotId) => {
+    if (!facultyId) return
     setFacultyList((prev) =>
       prev.map((f) => {
         if (f.id !== facultyId) return f
+        const timetable = Array.isArray(f.timetable) ? f.timetable : []
         return {
           ...f,
-          timetable: f.timetable.map((slot) =>
+          timetable: timetable.map((slot) =>
             slot.id === slotId
               ? { ...slot, type: slot.type === 'office-hours' ? 'busy' : 'office-hours' }
               : slot,
@@ -928,10 +1043,13 @@ function App() {
   }
 
   const handleAddSlot = (facultyId, slot) => {
+    if (!facultyId) return
     setFacultyList((prev) =>
-      prev.map((f) =>
-        f.id === facultyId ? { ...f, timetable: [...f.timetable, slot] } : f,
-      ),
+      prev.map((f) => {
+        if (f.id !== facultyId) return f
+        const timetable = Array.isArray(f.timetable) ? f.timetable : []
+        return { ...f, timetable: [...timetable, slot] }
+      }),
     )
     showToast(`Added ${slot.title} to ${slot.day}`)
   }
@@ -960,13 +1078,15 @@ function App() {
 
   const currentFaculty = useMemo(
     () =>
-      facultyList.find((f) => f.id === session?.userId) ?? facultyList[0],
+      facultyList.find((f) => f.id === session?.userId) ?? facultyList[0] ?? null,
     [facultyList, session?.userId],
   )
 
   const badgeCount =
     session?.role === 'faculty'
-      ? urgentAlerts.filter((a) => a.facultyId === currentFaculty.id && a.status === 'pending').length
+      ? currentFaculty
+        ? urgentAlerts.filter((a) => a.facultyId === currentFaculty.id && a.status === 'pending').length
+        : 0
       : announcements.filter((a) => !readIds.includes(a.id)).length
 
   return (
