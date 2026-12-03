@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Bell,
   BellRing,
   Bookmark,
   CalendarDays,
@@ -79,7 +78,13 @@ export function FacultyPage({
   const [activeFaculty, setActiveFaculty] = useState(null)
   const [urgentReason, setUrgentReason] = useState('')
 
-  const departments = ['All', 'Computer Science', 'AI & ML', 'Architecture', 'Electronics', 'Information Science']
+  const departments = useMemo(
+    () => [
+      'All',
+      ...new Set(facultyList.map((prof) => prof.department).filter(Boolean)),
+    ],
+    [facultyList],
+  )
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -661,7 +666,6 @@ export function AnnouncementsPage({ announcements, readIds, onToggleRead }) {
 
 export function SettingsPage({
   session,
-  onNotify,
   onSignOut,
 }) {
   return (
@@ -674,7 +678,7 @@ export function SettingsPage({
           <BlurText text="Account Overview" />
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Manage your active Campus Connect session and profile status.
+          Account profiles and preferences will sync once backend authentication is connected.
         </p>
       </div>
 
@@ -686,29 +690,20 @@ export function SettingsPage({
             </span>
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                {session?.name ?? 'Connected User'}
+                {session?.name ?? 'Portal Preview'}
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                {session?.subtitle ?? 'Campus Connect Account'}
+                {session?.subtitle ?? 'Authentication pending backend integration'}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              onClick={() => onNotify('Portal data synced')}
-              type="button"
-            >
-              <Bell size={14} /> Sync
-            </button>
-            <button
-              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700"
-              onClick={onSignOut}
-              type="button"
-            >
-              <LogOut size={14} /> Sign Out
-            </button>
-          </div>
+          <button
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700"
+            onClick={onSignOut}
+            type="button"
+          >
+            <LogOut size={14} /> Exit Preview
+          </button>
         </div>
       </div>
     </section>

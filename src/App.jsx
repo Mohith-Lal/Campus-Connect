@@ -96,7 +96,7 @@ const toneStyles = {
 }
 
 const STORAGE_VERSION_KEY = 'cc-storage-version'
-const CURRENT_STORAGE_VERSION = '2026-api-ready-v1'
+const CURRENT_STORAGE_VERSION = '2026-api-ready-v2'
 const PORTAL_DATA_STORAGE_KEYS = [
   'cc-session',
   'cc-faculty-list',
@@ -169,7 +169,7 @@ function readStoredSession() {
       localStorage.removeItem('cc-session')
       return null
     }
-    if (parsed.role !== 'guest') {
+    if (!['guest', 'student', 'faculty'].includes(parsed.role)) {
       localStorage.removeItem('cc-session')
       return null
     }
@@ -229,27 +229,16 @@ function StudentDashboard({
     [announcements, normalizedSearch],
   )
 
-  const profile = studentProfile ?? {
-    name: 'Student Portal',
-    usn: 'Sync pending',
-    department: 'Department',
-    semester: 'Active Semester',
-    attendance: 'Pending sync',
-    cgpa: '—',
-    creditsEarned: 0,
-    totalCredits: 160,
-    clubRole: 'Profile details will sync with registration records',
-  }
-
   const mappedCampusSpotsCount = useMemo(
     () => campusLocations.filter((location) => Array.isArray(location.position)).length,
     [],
   )
   const visibleStudySpots = campusStudySpots
   const liveClass = todayClasses.find((cls) => cls.status === 'live') ?? todayClasses[0] ?? null
-  const creditPercent = profile.totalCredits > 0
-    ? Math.round((profile.creditsEarned / profile.totalCredits) * 100)
-    : 0
+  const creditPercent =
+    studentProfile?.totalCredits > 0
+      ? Math.round((studentProfile.creditsEarned / studentProfile.totalCredits) * 100)
+      : 0
   const availableFacultyCount = facultyList.filter((f) => f.liveStatus === 'available').length
 
   return (
@@ -260,11 +249,11 @@ function StudentDashboard({
           <div className="space-y-4">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-[11px] font-semibold text-blue-100 backdrop-blur-md">
               <span className="h-2 w-2 rounded-full bg-mint-400" />
-              Campus Academic Portal · {profile.semester}
+              {studentProfile?.semester ? `Campus Academic Portal · ${studentProfile.semester}` : 'Student Portal'}
             </div>
 
             <h1 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
-              <BlurText text={profile.name === 'Student Portal' ? 'Welcome to Campus Connect.' : `Welcome back, ${profile.name.split(' ')[0]}.`} />{' '}
+              <BlurText text={studentProfile?.name ? `Welcome back, ${studentProfile.name.split(' ')[0]}.` : 'Welcome to Campus Connect.'} />{' '}
               <span className="font-editorial text-spectral italic font-normal text-4xl sm:text-5xl">
                 <BlurText delay={0.14} text="Here is your day at BMSIT." />
               </span>
@@ -380,7 +369,7 @@ function StudentDashboard({
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Attendance</span>
             <p className="text-sm font-extrabold text-slate-900 dark:text-white">
-              {profile.attendance !== 'Pending sync' ? profile.attendance : 'Data will be added soon'}
+              {studentProfile?.attendance ?? 'No information available yet'}
             </p>
           </div>
         </div>
@@ -392,7 +381,7 @@ function StudentDashboard({
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Current CGPA</span>
             <p className="text-sm font-extrabold text-slate-900 dark:text-white">
-              {profile.cgpa !== '—' ? profile.cgpa : 'Pending semester sync'}
+              {studentProfile?.cgpa ?? 'No information available yet'}
             </p>
           </div>
         </div>
@@ -403,7 +392,9 @@ function StudentDashboard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Academic Standing</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">{profile.usn}</p>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {studentProfile?.usn ?? 'No information available yet'}
+            </p>
           </div>
         </div>
 
@@ -413,7 +404,9 @@ function StudentDashboard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Academic Status</span>
-            <p className="text-sm font-extrabold text-slate-900 dark:text-white">Active Session</p>
+            <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {studentProfile?.semester ?? 'Data will be added soon'}
+            </p>
           </div>
         </div>
       </Reveal>
@@ -553,28 +546,41 @@ function StudentDashboard({
               </span>
               <Award size={18} className="text-sun-500" />
             </div>
-            <div className="mt-3 flex items-baseline justify-between">
-              <span className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
-                <CountUpNumber value={profile.creditsEarned} />
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  {' '}/ {profile.totalCredits} credits
-                </span>
-              </span>
-              <span className="font-mono-code text-xs font-bold text-mint-600 dark:text-mint-400">
-                {creditPercent}%
-              </span>
-            </div>
-            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${creditPercent}%` }}
-                transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-                className="h-full rounded-full bg-linear-to-r from-brand-600 via-iris-500 to-sun-400"
-              />
-            </div>
-            <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
-              {profile.clubRole}
-            </p>
+            {studentProfile ? (
+              <>
+                <div className="mt-3 flex items-baseline justify-between">
+                  <span className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                    <CountUpNumber value={studentProfile.creditsEarned} />
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      {' '}/ {studentProfile.totalCredits} credits
+                    </span>
+                  </span>
+                  <span className="font-mono-code text-xs font-bold text-mint-600 dark:text-mint-400">
+                    {creditPercent}%
+                  </span>
+                </div>
+                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${creditPercent}%` }}
+                    transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-full rounded-full bg-linear-to-r from-brand-600 via-iris-500 to-sun-400"
+                  />
+                </div>
+                <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
+                  {studentProfile.clubRole}
+                </p>
+              </>
+            ) : (
+              <div className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-4 text-center dark:border-slate-700 dark:bg-slate-800/40">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  No information available yet
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Data will be added soon.
+                </p>
+              </div>
+            )}
           </SpotlightCard>
 
           <div className="grid grid-cols-2 gap-3">
@@ -1193,7 +1199,6 @@ function App() {
                       {activePage === 'Settings' && (
                         <SettingsPage
                           session={session}
-                          onNotify={showToast}
                           onSignOut={handleSignOut}
                         />
                       )}
@@ -1247,7 +1252,6 @@ function App() {
                       {activePage === 'Settings' && (
                         <SettingsPage
                           session={session}
-                          onNotify={showToast}
                           onSignOut={handleSignOut}
                         />
                       )}
@@ -1257,7 +1261,7 @@ function App() {
               </AnimatePresence>
 
               <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 py-5 text-[11px] text-slate-600 dark:border-slate-800 dark:text-slate-400">
-                <span>© 2024 Campus Connect · BMS Institute of Technology &amp; Management</span>
+                <span>Campus Connect · BMS Institute of Technology &amp; Management</span>
                 <span className="inline-flex items-center gap-1.5">
                   {session.role === 'faculty'
                     ? 'Faculty Workspace'

@@ -1,15 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useRef } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import {
   ArrowRight,
   Compass,
   GraduationCap,
-  Lock,
-  Mail,
   MapPin,
   Moon,
   School,
-  ShieldCheck,
   Sparkles,
   Sun,
   Users,
@@ -18,14 +15,14 @@ import {
 
 // BMSIT Campus Landmark Masterplan Graph (Aligned with mapped locations)
 const CAMPUS_GRAPH_NODES = [
-  { id: 'gate', name: 'Main Campus Entry', detail: 'Entry & Perimeter', xRatio: 0.08, yRatio: 0.76, category: 'Entrance', footprint: { w: 40, h: 24, type: 'gate' }, badgeAlign: 'right', pulseOffset: 0 },
-  { id: 'sir-c-v-raman-block', name: 'Sir C. V. Raman Block', detail: 'Academic Block', xRatio: 0.15, yRatio: 0.32, category: 'Academic', footprint: { w: 56, h: 32, type: 'academic' }, badgeAlign: 'right', pulseOffset: 1.2 },
-  { id: 'b-s-narayan-block', name: 'B. S. Narayan Block', detail: 'Academic Block', xRatio: 0.32, yRatio: 0.22, category: 'Academic', footprint: { w: 58, h: 36, type: 'academic' }, badgeAlign: 'right', pulseOffset: 2.4 },
-  { id: 'silver-jubilee-block', name: 'Silver Jubilee Block', detail: 'Academic Block', xRatio: 0.52, yRatio: 0.30, category: 'Academic', footprint: { w: 58, h: 38, type: 'academic' }, badgeAlign: 'left', pulseOffset: 3.6 },
-  { id: 'sir-m-v-block', name: 'Sir M. V. Block', detail: 'Academic Block', xRatio: 0.38, yRatio: 0.44, category: 'Academic', footprint: { w: 50, h: 32, type: 'academic' }, badgeAlign: 'right', pulseOffset: 4.8 },
-  { id: 'kaapi-kuteera', name: 'Kaapi Kuteera', detail: 'Campus Food Spot', xRatio: 0.46, yRatio: 0.64, category: 'Food', footprint: { w: 48, h: 32, type: 'cafe' }, badgeAlign: 'right', pulseOffset: 0.8 },
-  { id: 'bmssa-block-1', name: 'BMSSA Block 1', detail: 'Academic Block', xRatio: 0.60, yRatio: 0.56, category: 'Academic', footprint: { w: 52, h: 32, type: 'academic' }, badgeAlign: 'left', pulseOffset: 2.0 },
-  { id: 'playground', name: 'Playground', detail: 'Outdoor Sports & Recreation', xRatio: 0.18, yRatio: 0.84, category: 'Sports', footprint: { w: 76, h: 42, type: 'field' }, badgeAlign: 'right', pulseOffset: 3.2 },
+  { id: 'gate', name: 'Main Campus Entry', detail: 'Entrance', xRatio: 0.08, yRatio: 0.76, category: 'Entrance', footprint: { w: 40, h: 24, type: 'gate' }, badgeAlign: 'right', pulseOffset: 0 },
+  { id: 'sir-c-v-raman-block', name: 'Sir C. V. Raman Block', detail: 'Academic', xRatio: 0.15, yRatio: 0.32, category: 'Academic', footprint: { w: 56, h: 32, type: 'academic' }, badgeAlign: 'right', pulseOffset: 1.2 },
+  { id: 'b-s-narayan-block', name: 'B. S. Narayan Block', detail: 'Academic', xRatio: 0.32, yRatio: 0.22, category: 'Academic', footprint: { w: 58, h: 36, type: 'academic' }, badgeAlign: 'right', pulseOffset: 2.4 },
+  { id: 'silver-jubilee-block', name: 'Silver Jubilee Block', detail: 'Academic', xRatio: 0.52, yRatio: 0.30, category: 'Academic', footprint: { w: 58, h: 38, type: 'academic' }, badgeAlign: 'left', pulseOffset: 3.6 },
+  { id: 'sir-m-v-block', name: 'Sir M. V. Block', detail: 'Academic', xRatio: 0.38, yRatio: 0.44, category: 'Academic', footprint: { w: 50, h: 32, type: 'academic' }, badgeAlign: 'right', pulseOffset: 4.8 },
+  { id: 'kaapi-kuteera', name: 'Kaapi Kuteera', detail: 'Food', xRatio: 0.46, yRatio: 0.64, category: 'Food', footprint: { w: 48, h: 32, type: 'cafe' }, badgeAlign: 'right', pulseOffset: 0.8 },
+  { id: 'bmssa-block-1', name: 'BMSSA Block 1', detail: 'Academic', xRatio: 0.60, yRatio: 0.56, category: 'Academic', footprint: { w: 52, h: 32, type: 'academic' }, badgeAlign: 'left', pulseOffset: 2.0 },
+  { id: 'playground', name: 'Playground', detail: 'Sports', xRatio: 0.18, yRatio: 0.84, category: 'Sports', footprint: { w: 76, h: 42, type: 'field' }, badgeAlign: 'right', pulseOffset: 3.2 },
 ]
 
 const CAMPUS_GRAPH_EDGES = [
@@ -43,11 +40,10 @@ const CAMPUS_GRAPH_EDGES = [
 ]
 
 const websiteFeaturesTicker = [
-  'Interactive Campus Map with Turn-by-Turn GPS Walking Paths',
-  'Search Verified Campus Blocks, Facilities & Recreation Grounds',
-  'Real-Time Walking Route Calculations across Campus Network',
-  'Ready for Backend & Database Authentication Integration',
-  'Clean UI Framework for Student, Faculty & Guest Workspaces',
+  'Interactive Campus Map with Walking Navigation',
+  'Search Verified Campus Blocks, Parking & Recreation Areas',
+  'GPS Route Calculations across Campus Walking Paths',
+  'Empty-State Portal Architecture Ready for Backend Integration',
 ]
 
 /**
@@ -516,41 +512,37 @@ function CampusNetworkCanvas({ darkMode, role, reducedMotion, onSelectNode }) {
 }
 
 export function AuthGate({ onLogin, darkMode, onToggleDark }) {
-  const [role, setRole] = useState('student')
-  const [identifier, setIdentifier] = useState('')
-  const [password, setPassword] = useState('')
-  const [notice, setNotice] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const shouldReduceMotion = useReducedMotion()
 
-  const handleRoleSwitch = (nextRole) => {
-    setRole(nextRole)
-    setNotice('')
-  }
-
-  const handleSubmit = (event) => {
-    event.preventDefault()
-    setIsSubmitting(true)
-
-    // Backend authentication integration placeholder
-    setTimeout(() => {
-      setIsSubmitting(false)
-      setNotice('Authentication service is being connected. Backend database integration in progress.')
-    }, 400)
-  }
-
-  const enterAsGuest = (targetLocationId = null) => {
-    setIsSubmitting(true)
-    setTimeout(() => {
-      onLogin({
+  const enterPortal = (role, targetLocationId = null) => {
+    const portalConfigs = {
+      guest: {
         role: 'guest',
         userId: 'guest-user',
         name: 'Guest Explorer',
         subtitle: 'Campus Map & Navigation',
         startPage: 'Campus Map',
-        targetLocationId,
-      })
-    }, 200)
+      },
+      student: {
+        role: 'student',
+        userId: 'student-preview',
+        name: 'Student Portal',
+        subtitle: 'UI Preview · Auth Pending',
+        startPage: 'Dashboard',
+      },
+      faculty: {
+        role: 'faculty',
+        userId: 'faculty-preview',
+        name: 'Faculty Portal',
+        subtitle: 'UI Preview · Auth Pending',
+        startPage: 'Dashboard',
+      },
+    }
+
+    onLogin({
+      ...portalConfigs[role],
+      targetLocationId,
+    })
   }
 
   return (
@@ -562,9 +554,9 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
       {/* 1. Visible, Fully Unobstructed Interactive Campus Network Canvas */}
       <CampusNetworkCanvas
         darkMode={darkMode}
-        role={role}
+        role="student"
         reducedMotion={shouldReduceMotion}
-        onSelectNode={(nodeId) => enterAsGuest(nodeId)}
+        onSelectNode={(nodeId) => enterPortal('guest', nodeId)}
       />
 
       {/* 2. Soft Ambient Chromatic Auroras */}
@@ -581,11 +573,7 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
                 }
           }
           transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
-          className={`absolute -left-36 -top-36 h-[680px] w-[680px] rounded-full blur-[130px] ${
-            role === 'student'
-              ? 'bg-linear-to-br from-brand-600/35 via-iris-600/20 to-transparent'
-              : 'bg-linear-to-br from-emerald-600/30 via-brand-600/20 to-transparent'
-          }`}
+          className="absolute -left-36 -top-36 h-[680px] w-[680px] rounded-full bg-linear-to-br from-brand-600/35 via-iris-600/20 to-transparent blur-[130px]"
         />
 
         <motion.div
@@ -701,7 +689,7 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint-400 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-mint-500" />
               </span>
-              <span className="font-mono-code text-xs font-bold">13.1332° N, 77.5671° E · GPS Live</span>
+              <span className="font-mono-code text-xs font-bold">BMSIT&amp;M · Campus Navigation</span>
             </div>
 
             <button
@@ -720,14 +708,12 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
           </motion.div>
         </header>
 
-        {/* Hero Section & Unobstructed Map View */}
+        {/* Hero Section & Simple Gateway Card */}
         <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col justify-center px-4 py-3 sm:px-8 sm:py-4 lg:px-12 lg:py-6">
           <div className="grid w-full items-center gap-6 sm:gap-8 lg:grid-cols-12 lg:gap-12 xl:gap-16">
-            {/* Left Hero: Aligned at top-left so it stays cleanly above the lower map nodes */}
+            {/* Left Hero */}
             <div className="space-y-3.5 sm:space-y-4 lg:col-span-7 xl:col-span-7 max-w-xl">
-              {/* Collegiate Status Tag */}
               <motion.div
-                key={`badge-${role}`}
                 initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45 }}
@@ -737,19 +723,15 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
                     : 'border-slate-300 bg-white/95 text-slate-900 shadow-xs'
                 }`}
               >
-                <Sparkles size={15} className={role === 'student' ? 'text-amber-500' : 'text-emerald-500'} />
-                <span>
-                  {role === 'student' ? 'Student Academic Commons' : 'Institutional Faculty Gateway'}
-                </span>
+                <Sparkles size={15} className="text-amber-500" />
+                <span>Campus Wayfinding &amp; Portal Hub</span>
                 <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
                 <span className="font-mono-code text-[11px] sm:text-xs font-bold text-brand-600 dark:text-sky-400">
                   BMSIT&amp;M Yelahanka
                 </span>
               </motion.div>
 
-              {/* Main Headline */}
               <motion.div
-                key={`headline-${role}`}
                 initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.48, delay: 0.05 }}
@@ -760,249 +742,131 @@ export function AuthGate({ onLogin, darkMode, onToggleDark }) {
                     darkMode ? 'text-white drop-shadow-sm' : 'text-slate-950 drop-shadow-xs'
                   }`}
                 >
-                  {role === 'student' ? (
-                    <>
-                      Everything on campus,{' '}
-                      <span className="font-editorial italic font-normal text-transparent bg-clip-text bg-linear-to-r from-brand-600 via-iris-600 to-amber-600 dark:from-sky-300 dark:via-indigo-200 dark:to-amber-200">
-                        clearly mapped.
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      Academic governance,{' '}
-                      <span className="font-editorial italic font-normal text-transparent bg-clip-text bg-linear-to-r from-emerald-600 via-brand-600 to-amber-600 dark:from-emerald-300 dark:via-sky-200 dark:to-amber-200">
-                        instantly synced.
-                      </span>
-                    </>
-                  )}
+                  Everything on campus,{' '}
+                  <span className="font-editorial italic font-normal text-transparent bg-clip-text bg-linear-to-r from-brand-600 via-iris-600 to-amber-600 dark:from-sky-300 dark:via-indigo-200 dark:to-amber-200">
+                    clearly mapped.
+                  </span>
                 </h1>
                 <p
                   className={`text-sm sm:text-base lg:text-lg font-medium leading-relaxed ${
                     darkMode ? 'text-slate-200 drop-shadow-xs' : 'text-slate-800'
                   }`}
                 >
-                  {role === 'student'
-                    ? 'Turn-by-turn walking routes to your lecture halls, live faculty cabin timetables, and campus study hubs across BMSIT&M.'
-                    : 'Manage student priority doubts, broadcast your cabin consultation hours, and review official department circulars.'}
+                  Open the interactive campus map for walking directions across BMSIT&amp;M, or preview the Student and Faculty portal layouts.
                 </p>
               </motion.div>
             </div>
 
-            {/* Right Card: Authentication & Guest Entry with Luminous Frosted Glassmorphism */}
+            {/* Right Card: Simple Portal Gateway (No Dummy Auth) */}
             <motion.div
               initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.97, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               className="pointer-events-auto w-full lg:col-span-5 xl:col-span-5"
             >
-                <div
-                  className={`relative w-full max-w-[420px] mx-auto lg:ml-auto lg:mr-0 rounded-3xl border p-5 shadow-2xl backdrop-blur-xl sm:p-6.5 ${
-                    darkMode
-                      ? 'border-white/15 bg-slate-950/75 shadow-black/80'
-                      : 'border-white/90 bg-white/90 shadow-xl shadow-slate-300/40'
-                  }`}
-                >
-                  {/* Top Subtle Refractive Accent */}
-                  <div
-                    className={`absolute -top-px left-1/2 h-px w-3/4 -translate-x-1/2 bg-linear-to-r from-transparent to-transparent ${
-                      role === 'student' ? 'via-brand-500' : 'via-emerald-500'
-                    }`}
-                  />
+              <div
+                className={`relative w-full max-w-[420px] mx-auto lg:ml-auto lg:mr-0 rounded-3xl border p-5 shadow-2xl backdrop-blur-xl sm:p-6.5 ${
+                  darkMode
+                    ? 'border-white/15 bg-slate-950/75 shadow-black/80'
+                    : 'border-white/90 bg-white/90 shadow-xl shadow-slate-300/40'
+                }`}
+              >
+                <div className="absolute -top-px left-1/2 h-px w-3/4 -translate-x-1/2 bg-linear-to-r from-transparent via-brand-500 to-transparent" />
 
-                  {/* Card Title */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] ${
-                          darkMode
-                            ? role === 'student' ? 'text-brand-400' : 'text-emerald-400'
-                            : role === 'student' ? 'text-brand-700' : 'text-emerald-700'
-                        }`}
-                      >
-                        <ShieldCheck size={14} /> College Gateway
-                      </span>
-                      <h2
-                        className={`font-display mt-0.5 text-xl sm:text-2xl font-black ${
-                          darkMode ? 'text-white' : 'text-slate-950'
-                        }`}
-                      >
-                        Sign in to{' '}
-                        <span
-                          className={`font-editorial italic font-normal text-[22px] sm:text-[26px] ${
-                            role === 'student'
-                              ? 'text-brand-600 dark:text-brand-300'
-                              : 'text-emerald-600 dark:text-emerald-300'
-                          }`}
-                        >
-                          {role === 'student' ? 'Student Portal' : 'Faculty Deck'}
-                        </span>
-                      </h2>
-                    </div>
-                  </div>
-
-                  {/* Animated Role Switcher with High Contrast */}
-                  <div
-                    className={`mt-3.5 grid grid-cols-2 gap-1 rounded-xl border p-1 ${
-                      darkMode
-                        ? 'border-white/10 bg-slate-950/60'
-                        : 'border-slate-300 bg-slate-100'
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-brand-700 dark:text-brand-400">
+                    <Compass size={14} /> Campus Gateway
+                  </span>
+                  <h2
+                    className={`font-display mt-1 text-xl sm:text-2xl font-black ${
+                      darkMode ? 'text-white' : 'text-slate-950'
                     }`}
                   >
-                    {(['student', 'faculty']).map((r) => {
-                      const active = role === r
-                      return (
-                        <button
-                          key={r}
-                          className={`relative flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-bold transition-colors ${
-                            active
-                              ? 'text-white'
-                              : darkMode
-                                ? 'text-slate-300 hover:text-white'
-                                : 'text-slate-800 hover:text-slate-950'
-                          }`}
-                          onClick={() => handleRoleSwitch(r)}
-                          type="button"
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="auth-role-spring-pill"
-                              transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                              className={`absolute inset-0 rounded-lg shadow-md ${
-                                r === 'student'
-                                  ? 'bg-linear-to-r from-brand-600 to-iris-600 shadow-brand-600/30'
-                                  : 'bg-linear-to-r from-emerald-600 to-brand-600 shadow-emerald-600/30'
-                              }`}
-                            />
-                          )}
-                          <span className="relative z-10 flex items-center gap-2">
-                            {r === 'student' ? <GraduationCap size={16} /> : <Users size={16} />}
-                            <span>{r === 'student' ? 'Student' : 'Faculty'}</span>
-                          </span>
-                        </button>
-                      )
-                    })}
+                    Welcome to{' '}
+                    <span className="font-editorial italic font-normal text-[22px] sm:text-[26px] text-brand-600 dark:text-brand-300">
+                      Campus Connect
+                    </span>
+                  </h2>
+                  <p className={`mt-1 text-xs leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                    Start navigating right away, or open a portal interface.
+                  </p>
+                </div>
+
+                {/* Primary CTA: Open Campus Map */}
+                <button
+                  className="mt-5 group relative flex w-full flex-col items-start overflow-hidden rounded-2xl border-2 border-brand-500/40 bg-linear-to-r from-brand-600 to-iris-600 p-4 text-left text-white shadow-lg shadow-brand-600/25 transition-all duration-200 hover:brightness-110 active:scale-[0.99]"
+                  onClick={() => enterPortal('guest')}
+                  type="button"
+                >
+                  <div className="flex w-full items-center justify-between">
+                    <span className="flex items-center gap-2 text-sm font-extrabold">
+                      <Compass size={18} />
+                      Explore Campus Map &amp; Routes
+                    </span>
+                    <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
+                  </div>
+                  <span className="mt-1 text-xs font-medium text-blue-100">
+                    Public campus map with GPS walking directions.
+                  </span>
+                </button>
+
+                {/* Portal UI Previews */}
+                <div className={`mt-4 border-t pt-4 ${darkMode ? 'border-white/10' : 'border-slate-200'}`}>
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className={`text-[10px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Portal Interfaces
+                    </span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'
+                    }`}>
+                      Auth Coming Soon
+                    </span>
                   </div>
 
-                  {/* Login Form */}
-                  <form className="mt-3.5 space-y-3" onSubmit={handleSubmit}>
-                    <label className={`block text-xs font-bold ${darkMode ? 'text-slate-300' : 'text-slate-900'}`}>
-                      {role === 'student' ? 'College Email or USN' : 'Faculty Institutional Email'}
-                      <div className="relative mt-1.5">
-                        <Mail size={16} className={`absolute left-3.5 top-1/2 -translate-y-1/2 ${darkMode ? 'text-slate-500' : 'text-slate-700'}`} />
-                        <input
-                          className={`h-10.5 w-full rounded-xl border-2 pl-10 pr-3.5 text-sm font-semibold outline-none transition shadow-xs ${
-                            darkMode
-                              ? 'border-slate-700 bg-slate-900 text-white placeholder:text-slate-500 focus:border-brand-500'
-                              : 'border-slate-300 bg-white text-slate-950 placeholder:text-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15'
-                          }`}
-                          onChange={(e) => setIdentifier(e.target.value)}
-                          placeholder={role === 'student' ? 'Enter college email / USN' : 'Enter institutional email'}
-                          type="text"
-                          value={identifier}
-                        />
-                      </div>
-                    </label>
-
-                    <label className={`block text-xs font-bold ${darkMode ? 'text-slate-300' : 'text-slate-900'}`}>
-                      Password
-                      <div className="relative mt-1.5">
-                        <Lock size={16} className={`absolute left-3.5 top-1/2 -translate-y-1/2 ${darkMode ? 'text-slate-500' : 'text-slate-700'}`} />
-                        <input
-                          className={`h-10.5 w-full rounded-xl border-2 pl-10 pr-3.5 text-sm font-semibold outline-none transition shadow-xs ${
-                            darkMode
-                              ? 'border-slate-700 bg-slate-900 text-white placeholder:text-slate-500 focus:border-brand-500'
-                              : 'border-slate-300 bg-white text-slate-950 placeholder:text-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15'
-                          }`}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="Enter password"
-                          type="password"
-                          value={password}
-                        />
-                      </div>
-                    </label>
-
-                    <AnimatePresence>
-                      {notice && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={{ opacity: 0, height: 0 }}
-                          className="rounded-xl border border-brand-500/30 bg-brand-500/10 px-3.5 py-2.5 text-xs font-medium text-brand-700 dark:text-brand-300"
-                          role="status"
-                        >
-                          <p>{notice}</p>
-                          <button
-                            type="button"
-                            onClick={() => enterAsGuest(null)}
-                            className="mt-1.5 underline font-bold hover:text-brand-800 dark:hover:text-brand-200"
-                          >
-                            Explore campus map as visitor →
-                          </button>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
+                  <div className="grid grid-cols-2 gap-2.5">
                     <button
-                      disabled={isSubmitting}
-                      className={`group relative flex h-10.5 w-full items-center justify-center gap-2 overflow-hidden rounded-xl text-sm font-bold text-white shadow-lg transition-all duration-200 hover:brightness-110 active:scale-[0.99] disabled:opacity-70 ${
-                        role === 'student'
-                          ? 'bg-linear-to-r from-brand-600 via-brand-500 to-iris-600 shadow-brand-500/25'
-                          : 'bg-linear-to-r from-emerald-600 via-brand-600 to-emerald-700 shadow-emerald-500/25'
-                      }`}
-                      type="submit"
-                    >
-                      <span>
-                        {isSubmitting
-                          ? 'Verifying Credentials...'
-                          : `Sign In as ${role === 'student' ? 'Student' : 'Faculty'}`}
-                      </span>
-                      <ArrowRight size={15} className="transition-transform group-hover:translate-x-1" />
-                    </button>
-                  </form>
-
-                  {/* Concise Guest Mode Explorer Card */}
-                  <div className={`mt-3.5 border-t pt-3 ${darkMode ? 'border-white/10' : 'border-slate-200'}`}>
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className={`text-[10px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-700'}`}>
-                        New to BMSIT? Free Explorer
-                      </span>
-                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                        Public Map
-                      </span>
-                    </div>
-
-                    <button
-                      className={`group relative flex w-full flex-col items-start overflow-hidden rounded-xl border-2 p-3 text-left transition-all duration-200 active:scale-[0.98] ${
+                      className={`group flex flex-col items-start rounded-xl border p-3 text-left transition ${
                         darkMode
-                          ? 'border-brand-500/40 bg-gradient-to-r from-slate-900/90 via-slate-900/70 to-brand-950/50 hover:border-brand-400 hover:shadow-lg hover:shadow-brand-500/10'
-                          : 'border-brand-500/40 bg-gradient-to-r from-brand-50/90 via-white to-brand-50/70 hover:border-brand-600 hover:shadow-md'
+                          ? 'border-white/10 bg-slate-900/70 text-white hover:border-brand-400 hover:bg-slate-900'
+                          : 'border-slate-200 bg-slate-50/80 text-slate-900 hover:border-brand-400 hover:bg-white'
                       }`}
-                      onClick={() => enterAsGuest(null)}
+                      onClick={() => enterPortal('student')}
                       type="button"
                     >
-                      <div className="flex w-full items-center justify-between">
-                        <span
-                          className={`flex items-center gap-2 text-sm font-bold ${
-                            darkMode ? 'text-white group-hover:text-brand-300' : 'text-brand-950 group-hover:text-brand-700'
-                          }`}
-                        >
-                          <Compass size={16} className={`animate-spin-slow ${darkMode ? 'text-brand-400' : 'text-brand-600'}`} />
-                          Explore Campus Map &amp; Search
-                        </span>
-                        <ArrowRight
-                          size={14}
-                          className={`transition-transform group-hover:translate-x-1 ${
-                            darkMode ? 'text-brand-400' : 'text-brand-600'
-                          }`}
-                        />
-                      </div>
-                      <span className={`mt-1 text-xs font-medium leading-normal ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                        Search campus blocks, facilities &amp; calculate walking routes.
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+                        <GraduationCap size={16} />
+                      </span>
+                      <span className="mt-2.5 text-xs font-bold">Student Portal</span>
+                      <span className={`mt-0.5 text-[10px] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        UI layout preview
+                      </span>
+                    </button>
+
+                    <button
+                      className={`group flex flex-col items-start rounded-xl border p-3 text-left transition ${
+                        darkMode
+                          ? 'border-white/10 bg-slate-900/70 text-white hover:border-emerald-400 hover:bg-slate-900'
+                          : 'border-slate-200 bg-slate-50/80 text-slate-900 hover:border-emerald-400 hover:bg-white'
+                      }`}
+                      onClick={() => enterPortal('faculty')}
+                      type="button"
+                    >
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+                        <Users size={16} />
+                      </span>
+                      <span className="mt-2.5 text-xs font-bold">Faculty Portal</span>
+                      <span className={`mt-0.5 text-[10px] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        UI layout preview
                       </span>
                     </button>
                   </div>
+
+                  <p className={`mt-3 text-[11px] leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    Account sign-in and personal academic data will be available once backend authentication is connected.
+                  </p>
                 </div>
-              </motion.div>
+              </div>
+            </motion.div>
           </div>
         </main>
 
