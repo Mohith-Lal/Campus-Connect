@@ -573,6 +573,13 @@ function App() {
   };
 
   const navigateToFacultyLocation = (destination) => {
+    if (!destination) {
+      setPendingMapDestination(null);
+      setMapNavigationBanner(null);
+      navigateTo("Campus Map");
+      return;
+    }
+
     setPendingMapDestination(destination);
     setMapNavigationBanner(destination);
     navigateTo("Campus Map");

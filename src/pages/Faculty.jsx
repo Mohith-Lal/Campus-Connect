@@ -158,19 +158,43 @@ function FacultyAvatar({ member, status, large = false }) {
 
 function NavigateToFacultyButton({ member, availability, onNavigate }) {
   const destination = availability?.destination;
-  const canNavigate = Boolean(destination?.locationId);
-  const label = !destination
-    ? "Navigate"
-    : destination.kind === "class"
-      ? "Go to class"
-      : "Go to staff room";
+  if (!destination) return null;
+
+  if (!destination.locationId) {
+    const destinationType =
+      destination.kind === "staff_room" ? "Staff room" : "Class";
+
+    return (
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p
+          className="inline-flex min-w-0 items-center gap-1.5 text-[10px] leading-relaxed text-muted"
+          role="status"
+        >
+          <MapPin aria-hidden="true" className="shrink-0 text-faint" size={13} />
+          <span className="break-words">
+            {destinationType}: {destination.label}
+          </span>
+        </p>
+        <button
+          aria-label="Open campus map"
+          className="inline-flex min-h-8 items-center justify-center rounded-lg px-3 py-1.5 text-[11px] font-semibold text-muted transition hover:bg-elevated hover:text-primary focus:outline-none focus:ring-4 focus:ring-brand"
+          onClick={() => onNavigate()}
+          type="button"
+        >
+          Open campus map
+        </button>
+      </div>
+    );
+  }
+
+  const label =
+    destination.kind === "class" ? "Go to class" : "Go to staff room";
 
   return (
     <div className="mt-3">
       <button
         aria-label={`Navigate to ${member.name}`}
         className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-brand-accent/40 bg-brand-accent/10 px-3 py-2 text-[11px] font-semibold text-brand transition hover:bg-brand-accent/15 focus:outline-none focus:ring-4 focus:ring-brand disabled:cursor-not-allowed disabled:opacity-60"
-        disabled={!canNavigate}
         onClick={() => {
           if (!destination?.locationId) return;
           const simulatedNow = import.meta.env.DEV
@@ -186,23 +210,11 @@ function NavigateToFacultyButton({ member, availability, onNavigate }) {
             asOf,
           });
         }}
-        title={
-          !destination
-            ? "No location available"
-            : !destination.locationId
-              ? "Location not on the map yet"
-              : undefined
-        }
         type="button"
       >
         <Navigation aria-hidden="true" size={14} />
         {label}
       </button>
-      {destination && !destination.locationId && (
-        <p className="mt-2 text-[10px] leading-relaxed text-muted" role="status">
-          Location not on the map yet: {destination.label}
-        </p>
-      )}
     </div>
   );
 }
