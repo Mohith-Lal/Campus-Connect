@@ -3,6 +3,7 @@ import {
   Building2,
   Check,
   MapPin,
+  MessageSquare,
   Navigation,
   Phone,
   Search,
@@ -215,6 +216,39 @@ function NavigateToFacultyButton({ member, availability, onNavigate }) {
         <Navigation aria-hidden="true" size={14} />
         {label}
       </button>
+    </div>
+  );
+}
+
+function MessageFacultyButton({ member, onOpenMessages }) {
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState("");
+
+  const openConversation = async () => {
+    setOpening(true);
+    setError("");
+    try {
+      await onOpenMessages(member.id);
+    } catch (requestError) {
+      setError(requestError.message || "Conversation could not be opened.");
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      <button
+        aria-label={`Message ${member.name}`}
+        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line px-3 text-[11px] font-semibold text-muted transition hover:bg-elevated hover:text-primary focus:outline-none focus:ring-4 focus:ring-brand disabled:cursor-wait disabled:opacity-60"
+        disabled={opening}
+        onClick={() => void openConversation()}
+        type="button"
+      >
+        <MessageSquare aria-hidden="true" size={14} />
+        {opening ? "Opening..." : "Message"}
+      </button>
+      {error && <p className="mt-2 text-[10px] text-status-unavailable" role="alert">{error}</p>}
     </div>
   );
 }
@@ -539,6 +573,8 @@ function FacultyCard({
   refreshAvailability,
   onSelect,
   onNavigate,
+  canMessage,
+  onOpenMessages,
 }) {
   return (
     <article className="flex h-full flex-col rounded-2xl border border-line/80 bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-accent hover:shadow-md">
@@ -599,6 +635,9 @@ function FacultyCard({
         member={member}
         onNavigate={onNavigate}
       />
+      {canMessage && (
+        <MessageFacultyButton member={member} onOpenMessages={onOpenMessages} />
+      )}
       {canManageAvailability && (
         <AvailabilityToggle
           availability={availability}
@@ -622,6 +661,8 @@ function FacultyDetail({
   refreshAvailability,
   availabilityQuery,
   onNavigate,
+  canMessage,
+  onOpenMessages,
   onClose,
 }) {
   const [timetable, setTimetable] = useState([]);
@@ -778,6 +819,9 @@ function FacultyDetail({
             member={member}
             onNavigate={onNavigate}
           />
+          {canMessage && (
+            <MessageFacultyButton member={member} onOpenMessages={onOpenMessages} />
+          )}
           {canManageAvailability && (
             <AvailabilityToggle
               availability={availability}
@@ -841,7 +885,7 @@ function FacultyDetail({
   );
 }
 
-function Faculty({ onNavigate }) {
+function Faculty({ onNavigate, onOpenMessages }) {
   const { user } = useAuth();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -1035,9 +1079,11 @@ function Faculty({ onNavigate }) {
                 user?.role === "admin" ||
                 (user?.role === "faculty" && member.user_id === user.id)
               }
+              canMessage={user?.role === "student" && member.user_id !== user.id}
               key={member.id}
               member={member}
               onNavigate={onNavigate}
+              onOpenMessages={onOpenMessages}
               onSelect={setSelectedMember}
               refreshAvailability={refreshAvailability}
             />
@@ -1056,8 +1102,10 @@ function Faculty({ onNavigate }) {
             user?.role === "admin" ||
             (user?.role === "faculty" && selectedMember.user_id === user.id)
           }
+          canMessage={user?.role === "student" && selectedMember.user_id !== user.id}
           member={selectedMember}
           onNavigate={onNavigate}
+          onOpenMessages={onOpenMessages}
           refreshAvailability={refreshAvailability}
           onClose={() => setSelectedMember(null)}
         />

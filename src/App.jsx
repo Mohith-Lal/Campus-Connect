@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  MessageSquare,
   Menu,
   Megaphone,
   Search,
@@ -26,6 +27,7 @@ import Faculty from "./pages/Faculty.jsx";
 import Login from "./pages/Login.jsx";
 import Announcements from "./pages/Announcements.jsx";
 import Events from "./pages/Events.jsx";
+import Messages from "./pages/Messages.jsx";
 import { useAuth } from "./auth/useAuth.js";
 import { useTheme } from "./theme/useTheme.js";
 import { apiRequest } from "./api/client.js";
@@ -35,6 +37,7 @@ const navigation = [
   { label: "Dashboard", icon: LayoutDashboard },
   { label: "Campus Map", icon: MapPin },
   { label: "Faculty", icon: Users },
+  { label: "Messages", icon: MessageSquare },
   { label: "Events", icon: CalendarDays },
   { label: "Announcements", icon: Megaphone },
 ];
@@ -70,7 +73,7 @@ const quickLinks = [
   },
 ];
 
-function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout }) {
+function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unreadCount }) {
   const { theme, toggleTheme } = useTheme();
   return (
     <>
@@ -117,7 +120,9 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout }) {
             Workspace
           </p>
           <nav aria-label="Main navigation" className="space-y-1">
-            {navigation.map(({ label, icon: Icon }) => (
+            {navigation
+              .filter(({ label }) => label !== "Messages" || user.role !== "admin")
+              .map(({ label, icon: Icon }) => (
               <button
                 key={label}
                 aria-current={activePage === label ? "page" : undefined}
@@ -138,11 +143,19 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout }) {
                   }
                 />
                 {label}
+                {label === "Messages" && unreadCount > 0 && (
+                  <span
+                    aria-label={`${unreadCount} unread messages`}
+                    className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-fill px-1.5 text-[9px] font-bold text-white"
+                  >
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
                 {label === "Announcements" && (
                   <span className="ml-auto h-1.5 w-1.5 rounded-full bg-brand" />
                 )}
               </button>
-            ))}
+              ))}
           </nav>
         </div>
 
@@ -565,6 +578,36 @@ function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [pendingMapDestination, setPendingMapDestination] = useState(null);
   const [mapNavigationBanner, setMapNavigationBanner] = useState(null);
+  const [pendingMessageConversationId, setPendingMessageConversationId] = useState(null);
+  const [unreadMessageCount, setUnreadMessageCount] = useState(0);
+  const userId = user?.id;
+  const userRole = user?.role;
+
+  const refreshUnreadCount = useCallback(async () => {
+    if (!userId || !["student", "faculty"].includes(userRole)) return;
+    if (document.visibilityState !== "visible") return;
+    try {
+      const result = await apiRequest("/messages/unread-count");
+      setUnreadMessageCount(Number(result.unread_count) || 0);
+    } catch {
+      // Keep the last known count until the next poll succeeds.
+    }
+  }, [userId, userRole]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    const initialRefresh = window.setTimeout(() => void refreshUnreadCount(), 0);
+    const interval = window.setInterval(refreshUnreadCount, 15_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void refreshUnreadCount();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearTimeout(initialRefresh);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [refreshUnreadCount, userId]);
 
   const navigateTo = (page) => {
     setActivePage(page);
@@ -583,6 +626,25 @@ function App() {
     setPendingMapDestination(destination);
     setMapNavigationBanner(destination);
     navigateTo("Campus Map");
+  };
+
+  const openFacultyConversation = async (facultyId) => {
+    const conversation = await apiRequest("/conversations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ facultyId }),
+    });
+    setPendingMessageConversationId(conversation.id);
+    navigateTo("Messages");
+  };
+
+  const consumePendingMessageConversation = useCallback(() => {
+    setPendingMessageConversationId(null);
+  }, []);
+
+  const handleLogout = () => {
+    setUnreadMessageCount(0);
+    logout();
   };
 
   if (loading) {
@@ -605,7 +667,8 @@ function App() {
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         user={user}
-        onLogout={logout}
+        onLogout={handleLogout}
+        unreadCount={userRole === "student" || userRole === "faculty" ? unreadMessageCount : 0}
       />
 
       <main className="min-h-screen lg:pl-[260px]">
@@ -658,7 +721,17 @@ function App() {
               onClearNavigationBanner={() => setMapNavigationBanner(null)}
             />
           ) : activePage === "Faculty" ? (
-            <Faculty onNavigate={navigateToFacultyLocation} />
+            <Faculty
+              onNavigate={navigateToFacultyLocation}
+              onOpenMessages={openFacultyConversation}
+            />
+          ) : activePage === "Messages" ? (
+            <Messages
+              initialConversationId={pendingMessageConversationId}
+              onInitialConversationConsumed={consumePendingMessageConversation}
+              onNavigate={navigateTo}
+              refreshUnreadCount={refreshUnreadCount}
+            />
           ) : activePage === "Events" ? (
             <Events onNavigate={navigateTo} user={user} />
           ) : activePage === "Announcements" ? (
