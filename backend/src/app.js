@@ -5,6 +5,7 @@ import helmet from 'helmet'
 import './config/db.js'
 import { getJwtSecret } from './config/auth.js'
 import authRouter from './routes/auth.js'
+import facultyRouter from './routes/faculty.js'
 import locationsRouter from './routes/locations.js'
 
 getJwtSecret()
@@ -21,6 +22,7 @@ app.get('/api/health', (req, res) => {
 })
 
 app.use('/api/auth', authRouter)
+app.use('/api/faculty', facultyRouter)
 app.use('/api/locations', locationsRouter)
 
 app.use((req, res) => {

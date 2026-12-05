@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import CampusMap from './CampusMap.jsx'
+import Faculty from './pages/Faculty.jsx'
 import Login from './pages/Login.jsx'
 import { useAuth } from './auth/useAuth.js'
 
@@ -534,14 +535,6 @@ function PlaceholderPage({ page }) {
       badge: 'Map experience coming soon',
       color: 'blue',
     },
-    Faculty: {
-      icon: Users,
-      eyebrow: 'MEET YOUR CAMPUS COMMUNITY',
-      description:
-        'Find faculty by department and learn more about the people who make our campus a great place to learn.',
-      badge: 'Faculty directory coming soon',
-      color: 'purple',
-    },
     Events: {
       icon: CalendarDays,
       eyebrow: 'MAKE THE MOST OF CAMPUS',
@@ -669,6 +662,8 @@ function App() {
             <Dashboard searchTerm={searchTerm} onNavigate={navigateTo} user={user} />
           ) : activePage === 'Campus Map' ? (
             <CampusMap />
+          ) : activePage === 'Faculty' ? (
+            <Faculty />
           ) : (
             <PlaceholderPage page={activePage} />
           )}

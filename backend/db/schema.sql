@@ -19,3 +19,16 @@ CREATE TABLE IF NOT EXISTS users (
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS faculty (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER UNIQUE NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  designation TEXT NULL,
+  department TEXT NOT NULL DEFAULT 'Computer Science',
+  subjects TEXT NOT NULL DEFAULT '[]',
+  staff_room TEXT NULL,
+  phone TEXT NULL,
+  photo_url TEXT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1
+);

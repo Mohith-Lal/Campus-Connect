@@ -15,6 +15,64 @@ export const facultyAccounts = [
   { name: 'Arnab', email: 'arnab@gmail.com' },
 ]
 
+// Faculty directory details: blank values preserve database edits on later seeds.
+export const facultyDirectoryDetails = [
+  {
+    email: 'chandrashekhar@gmail.com',
+    name: 'Chandrashekhar',
+    designation: 'Assistant Professor',
+    subjects: ['SEPM'],
+    staff_room: 'Lab Block, 6th Floor (Staff Room)',
+    phone: null,
+    photo_url: null,
+  },
+  {
+    email: 'mamatha@gmail.com',
+    name: 'Mamatha',
+    designation: 'Assistant Professor',
+    subjects: ['TOC'],
+    staff_room: 'Lab Block, 6th Floor (Staff Room)',
+    phone: null,
+    photo_url: null,
+  },
+  {
+    email: 'geethapatil@gmail.com',
+    name: 'Geetha Patil',
+    designation: 'Assistant Professor',
+    subjects: ['DBMS'],
+    staff_room: 'Lab Block, 6th Floor (Staff Room)',
+    phone: null,
+    photo_url: null,
+  },
+  {
+    email: 'nagasushma@gmail.com',
+    name: 'Naga Sushma',
+    designation: 'Assistant Professor',
+    subjects: ['RMIPR'],
+    staff_room: 'Lab Block, 6th Floor (Staff Room)',
+    phone: null,
+    photo_url: null,
+  },
+  {
+    email: 'saritha@gmail.com',
+    name: 'Saritha',
+    designation: 'Assistant Professor',
+    subjects: ['AI'],
+    staff_room: 'Lab Block, 6th Floor (Staff Room)',
+    phone: null,
+    photo_url: null,
+  },
+  {
+    email: 'arnab@gmail.com',
+    name: 'Arnab',
+    designation: 'Assistant Professor',
+    subjects: ['Lab'],
+    staff_room: 'Lab Block, 6th Floor (Staff Room)',
+    phone: null,
+    photo_url: null,
+  },
+]
+
 const defaultPasswords = {
   student: 'Student@123',
   faculty: 'Faculty@123',
@@ -44,6 +102,48 @@ const upsertUser = db.prepare(`
     name = excluded.name,
     role = excluded.role,
     roll_no = excluded.roll_no
+`)
+
+const getFacultyUser = db.prepare(`
+  SELECT id
+  FROM users
+  WHERE email = ? COLLATE NOCASE AND role = 'faculty'
+`)
+
+const updateFacultyUserName = db.prepare('UPDATE users SET name = ? WHERE id = ?')
+
+const upsertFacultyProfile = db.prepare(`
+  INSERT INTO faculty (
+    user_id, name, designation, subjects, staff_room, phone, photo_url
+  ) VALUES (
+    @user_id, @name, @designation, @subjects, @staff_room, @phone, @photo_url
+  )
+  ON CONFLICT(user_id) DO UPDATE SET
+    name = excluded.name,
+    designation = CASE
+      WHEN excluded.designation IS NULL OR trim(excluded.designation) = ''
+        THEN faculty.designation
+      ELSE excluded.designation
+    END,
+    subjects = CASE
+      WHEN excluded.subjects = '[]' THEN faculty.subjects
+      ELSE excluded.subjects
+    END,
+    staff_room = CASE
+      WHEN excluded.staff_room IS NULL OR trim(excluded.staff_room) = ''
+        THEN faculty.staff_room
+      ELSE excluded.staff_room
+    END,
+    phone = CASE
+      WHEN excluded.phone IS NULL OR trim(excluded.phone) = ''
+        THEN faculty.phone
+      ELSE excluded.phone
+    END,
+    photo_url = CASE
+      WHEN excluded.photo_url IS NULL OR trim(excluded.photo_url) = ''
+        THEN faculty.photo_url
+      ELSE excluded.photo_url
+    END
 `)
 
 export function seedCampusLocations() {
@@ -113,14 +213,41 @@ export async function seedDemoUsers() {
   seedAll(getDemoUsers())
 }
 
+export function seedFacultyProfiles() {
+  const seedAll = db.transaction((profiles) => {
+    for (const profile of profiles) {
+      const user = getFacultyUser.get(profile.email.toLowerCase())
+      if (!user) {
+        throw new Error(`Faculty user not found for ${profile.email}`)
+      }
+
+      upsertFacultyProfile.run({
+        user_id: user.id,
+        name: profile.name,
+        designation: profile.designation,
+        subjects: JSON.stringify(profile.subjects ?? []),
+        staff_room: profile.staff_room,
+        phone: profile.phone,
+        photo_url: profile.photo_url,
+      })
+      updateFacultyUserName.run(profile.name, user.id)
+    }
+  })
+
+  seedAll(facultyDirectoryDetails)
+}
+
 export async function seedAllData() {
   seedCampusLocations()
   await seedDemoUsers()
+  seedFacultyProfiles()
 }
 
 const invokedPath = process.argv[1] && resolve(process.argv[1])
 if (invokedPath === fileURLToPath(import.meta.url)) {
   await seedAllData()
-  console.log(`Seeded ${campusLocations.length} campus locations and ${getDemoUsers().length} users.`)
+  console.log(
+    `Seeded ${campusLocations.length} campus locations, ${getDemoUsers().length} users, and ${facultyDirectoryDetails.length} faculty profiles.`,
+  )
   db.close()
 }
