@@ -1,16 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
-  BookOpen,
   Building2,
   CalendarDays,
   Check,
   ChevronDown,
   Clock3,
   Compass,
-  GraduationCap,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -26,8 +24,12 @@ import {
 import CampusMap from "./CampusMap.jsx";
 import Faculty from "./pages/Faculty.jsx";
 import Login from "./pages/Login.jsx";
+import Announcements from "./pages/Announcements.jsx";
+import Events from "./pages/Events.jsx";
 import { useAuth } from "./auth/useAuth.js";
 import { useTheme } from "./theme/useTheme.js";
+import { apiRequest } from "./api/client.js";
+import { formatIndiaEventDate, formatIndiaTime, relativeTimeInIndia } from "./lib/dateTime.js";
 
 const navigation = [
   { label: "Dashboard", icon: LayoutDashboard },
@@ -35,60 +37,6 @@ const navigation = [
   { label: "Faculty", icon: Users },
   { label: "Events", icon: CalendarDays },
   { label: "Announcements", icon: Megaphone },
-];
-
-const events = [
-  {
-    day: "24",
-    month: "OCT",
-    category: "WORKSHOP",
-    title: "Designing for the real world",
-    time: "10:30 AM – 12:00 PM",
-    location: "Innovation Lab, Block C",
-    color: "blue",
-  },
-  {
-    day: "26",
-    month: "OCT",
-    category: "CAMPUS LIFE",
-    title: "Fall Fest ’24",
-    time: "4:00 PM – 9:00 PM",
-    location: "The Quad",
-    color: "orange",
-  },
-  {
-    day: "28",
-    month: "OCT",
-    category: "ACADEMIC",
-    title: "Research & ideas symposium",
-    time: "1:00 PM – 3:30 PM",
-    location: "North Lecture Hall",
-    color: "purple",
-  },
-];
-
-const announcements = [
-  {
-    category: "ACADEMIC",
-    title: "Registration for spring semester is now open",
-    time: "2 hours ago",
-    icon: BookOpen,
-    tone: "blue",
-  },
-  {
-    category: "CAMPUS UPDATE",
-    title: "Library hours extended during midterms",
-    time: "Yesterday",
-    icon: Building2,
-    tone: "green",
-  },
-  {
-    category: "STUDENT LIFE",
-    title: "Applications open for student ambassadors",
-    time: "Oct 20, 2024",
-    icon: GraduationCap,
-    tone: "orange",
-  },
 ];
 
 const quickLinks = [
@@ -284,44 +232,25 @@ function SectionHeading({ title, action, onAction }) {
 }
 
 function EventCard({ event }) {
+  const date = formatIndiaEventDate(event.starts_at);
   return (
     <article className="flex gap-4 rounded-2xl border border-line/80 bg-surface p-4 transition hover:-translate-y-0.5 hover:border-line hover:shadow-md ">
-      <div
-        className={`flex h-[58px] w-[54px] shrink-0 flex-col items-center justify-center rounded-xl ${
-          event.color === "orange"
-            ? "bg-status-class/10 text-status-class"
-            : event.color === "purple"
-              ? "bg-brand-accent/10 text-brand"
-              : "bg-brand-accent/10 text-brand"
-        }`}
-      >
-        <span className="text-[19px] font-bold leading-none">{event.day}</span>
+      <div className="flex h-[58px] w-[54px] shrink-0 flex-col items-center justify-center rounded-xl bg-brand-accent/10 text-brand">
+        <span className="font-display text-[19px] font-bold leading-none">{date.day}</span>
         <span className="mt-1 text-[9px] font-bold tracking-[0.12em]">
-          {event.month}
+          {date.month}
         </span>
       </div>
       <div className="min-w-0 flex-1">
-        <span
-          className={`text-[9px] font-bold tracking-[0.12em] ${
-            event.color === "orange"
-              ? "text-status-class"
-              : event.color === "purple"
-                ? "text-brand"
-                : "text-brand"
-          }`}
-        >
-          {event.category}
-        </span>
+        <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-brand">{event.category}</span>
         <h3 className="mt-1 truncate text-[13px] font-semibold text-primary">
           {event.title}
         </h3>
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-faint">
           <span className="inline-flex items-center gap-1">
-            <Clock3 size={12} /> {event.time}
+            <Clock3 size={12} /> {formatIndiaTime(event.starts_at)}{event.ends_at ? ` – ${formatIndiaTime(event.ends_at)}` : ''}
           </span>
-          <span className="inline-flex items-center gap-1">
-            <MapPin size={12} /> {event.location}
-          </span>
+          {event.venue && <span className="inline-flex items-center gap-1"><MapPin size={12} />{event.venue}</span>}
         </div>
       </div>
     </article>
@@ -329,29 +258,18 @@ function EventCard({ event }) {
 }
 
 function AnnouncementRow({ announcement }) {
-  const Icon = announcement.icon;
-
   return (
     <article className="flex gap-3.5 border-b border-line py-4 last:border-b-0 last:pb-0 first:pt-0">
-      <span
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-          announcement.tone === "green"
-            ? "bg-status-available/10 text-status-available"
-            : announcement.tone === "orange"
-              ? "bg-status-class/10 text-status-class"
-              : "bg-brand-accent/10 text-brand"
-        }`}
-      >
-        <Icon size={16} />
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand">
+        <Megaphone aria-hidden="true" size={16} />
       </span>
       <div className="min-w-0 flex-1">
-        <span className="text-[9px] font-bold tracking-[0.12em] text-faint">
-          {announcement.category}
-        </span>
+        <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-faint">{announcement.category.replace('_', ' ')}</span>
         <h3 className="mt-1 text-[12px] font-semibold leading-relaxed text-primary">
           {announcement.title}
         </h3>
-        <p className="mt-1.5 text-[10px] text-faint">{announcement.time}</p>
+        <p className="mt-1.5 line-clamp-2 text-[10px] leading-relaxed text-muted">{announcement.body}</p>
+        <p className="mt-1.5 text-[10px] text-faint">{announcement.author_name} · {relativeTimeInIndia(announcement.created_at)}</p>
       </div>
       <ArrowRight size={15} className="mt-4 shrink-0 text-faint" />
     </article>
@@ -359,16 +277,37 @@ function AnnouncementRow({ announcement }) {
 }
 
 function Dashboard({ searchTerm, onNavigate, user }) {
+  const [dashboardEvents, setDashboardEvents] = useState([]);
+  const [dashboardAnnouncements, setDashboardAnnouncements] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [announcementsLoading, setAnnouncementsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState(false);
+  const [announcementsError, setAnnouncementsError] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    apiRequest('/events?upcoming=true&limit=3', { signal: controller.signal })
+      .then((result) => { if (active) setDashboardEvents(result); })
+      .catch((error) => { if (active && error.name !== 'AbortError') setEventsError(true); })
+      .finally(() => { if (active) setEventsLoading(false); });
+    apiRequest('/announcements?limit=3', { signal: controller.signal })
+      .then((result) => { if (active) setDashboardAnnouncements(result); })
+      .catch((error) => { if (active && error.name !== 'AbortError') setAnnouncementsError(true); })
+      .finally(() => { if (active) setAnnouncementsLoading(false); });
+    return () => { active = false; controller.abort(); };
+  }, []);
+
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const visibleLinks = quickLinks.filter((link) =>
     `${link.label} ${link.detail}`.toLowerCase().includes(normalizedSearch),
   );
-  const visibleEvents = events.filter((event) =>
-    `${event.title} ${event.category} ${event.location}`
+  const visibleEvents = dashboardEvents.filter((event) =>
+    `${event.title} ${event.category} ${event.venue || ''}`
       .toLowerCase()
       .includes(normalizedSearch),
   );
-  const visibleAnnouncements = announcements.filter((announcement) =>
+  const visibleAnnouncements = dashboardAnnouncements.filter((announcement) =>
     `${announcement.title} ${announcement.category}`
       .toLowerCase()
       .includes(normalizedSearch),
@@ -379,9 +318,7 @@ function Dashboard({ searchTerm, onNavigate, user }) {
       <section className="dashboard-hero page-enter mb-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-2 text-[11px] font-semibold text-faint">
-              Monday, October 21, 2024
-            </p>
+            <p className="mb-2 text-[11px] font-semibold text-faint">{new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeZone: 'Asia/Kolkata' }).format(new Date())}</p>
             <h1 className="text-[27px] font-bold tracking-[-0.04em] text-primary sm:text-[30px]">
               Welcome, {user.name.split(/\s+/)[0]}
             </h1>
@@ -484,10 +421,12 @@ function Dashboard({ searchTerm, onNavigate, user }) {
             onAction={() => onNavigate("Events")}
           />
           <div className="space-y-3">
+            {eventsLoading && [1, 2, 3].map((key) => <div aria-hidden="true" className="skeleton-shimmer h-24 rounded-2xl" key={key} />)}
+            {eventsError && <p className="text-xs text-status-unavailable" role="alert">Events could not be loaded.</p>}
             {visibleEvents.map((event) => (
-              <EventCard key={event.title} event={event} />
+              <EventCard key={event.id} event={event} />
             ))}
-            {visibleEvents.length === 0 && (
+            {!eventsLoading && !eventsError && visibleEvents.length === 0 && (
               <EmptySearch searchTerm={searchTerm} section="events" />
             )}
           </div>
@@ -500,13 +439,15 @@ function Dashboard({ searchTerm, onNavigate, user }) {
             onAction={() => onNavigate("Announcements")}
           />
           <div>
+            {announcementsLoading && [1, 2, 3].map((key) => <div aria-hidden="true" className="skeleton-shimmer mb-3 h-16 rounded-xl" key={key} />)}
+            {announcementsError && <p className="text-xs text-status-unavailable" role="alert">Announcements could not be loaded.</p>}
             {visibleAnnouncements.map((announcement) => (
               <AnnouncementRow
-                key={announcement.title}
+                key={announcement.id}
                 announcement={announcement}
               />
             ))}
-            {visibleAnnouncements.length === 0 && (
+            {!announcementsLoading && !announcementsError && visibleAnnouncements.length === 0 && (
               <EmptySearch searchTerm={searchTerm} section="announcements" />
             )}
           </div>
@@ -571,22 +512,6 @@ function PlaceholderPage({ page }) {
         "Discover buildings, services, and places across campus. The interactive campus map is coming soon.",
       badge: "Map experience coming soon",
       color: "blue",
-    },
-    Events: {
-      icon: CalendarDays,
-      eyebrow: "MAKE THE MOST OF CAMPUS",
-      description:
-        "Stay in the loop with workshops, talks, and student events happening across campus.",
-      badge: "Event listings coming soon",
-      color: "orange",
-    },
-    Announcements: {
-      icon: Megaphone,
-      eyebrow: "WHAT’S HAPPENING ON CAMPUS",
-      description:
-        "Catch up on important campus news, academic updates, and opportunities for students.",
-      badge: "Campus updates coming soon",
-      color: "green",
     },
     Settings: {
       icon: Settings,
@@ -714,6 +639,10 @@ function App() {
             <CampusMap />
           ) : activePage === "Faculty" ? (
             <Faculty />
+          ) : activePage === "Events" ? (
+            <Events onNavigate={navigateTo} user={user} />
+          ) : activePage === "Announcements" ? (
+            <Announcements user={user} />
           ) : (
             <PlaceholderPage page={activePage} />
           )}

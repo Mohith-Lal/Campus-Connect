@@ -12,17 +12,17 @@
   --muted: #475569;
   --faint: #5b6475;
   --brand: #6d4aff;
-  --brand-text: #6d4aff;
+  --brand-text: #5b35e8;
   --brand-fill: #6d4aff;
   --brand-hover: #5735e8;
   --cyan: #087b91;
-  --status-available: #087c55;
-  --status-class: #b45309;
+  --status-available: #05603a;
+  --status-class: #8a2f0a;
   --status-unavailable: #be123c;
   --status-holiday: #1d4ed8;
   --status-muted: #64748b;
   --status-ok: #087c55;
-  --status-warn: #a16207;
+  --status-warn: #854d0e;
   --overlay: rgba(15, 23, 42, 0.38);
   --shadow-card: 0 8px 24px rgba(36, 45, 76, 0.07);
 }
@@ -37,7 +37,7 @@
   --muted: #aab5d0;
   --faint: #94a0c0;
   --brand: #7c5cff;
-  --brand-text: #8e78ff;
+  --brand-text: #aa99ff;
   --brand-fill: #6d4aff;
   --brand-hover: #5735e8;
   --cyan: #22d3ee;

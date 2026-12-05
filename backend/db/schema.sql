@@ -71,3 +71,48 @@ CREATE TABLE IF NOT EXISTS calendar_holidays (
   created_by INTEGER NULL REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('academic', 'exam', 'assignment', 'class_update', 'event', 'general')),
+  is_pinned INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  seed_key TEXT UNIQUE NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_announcements_created_at
+  ON announcements(created_at);
+
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  description TEXT NULL,
+  venue TEXT NULL,
+  location_id TEXT NULL REFERENCES campus_locations(id),
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NULL,
+  category TEXT NOT NULL CHECK (category IN ('workshop', 'academic', 'cultural', 'sports', 'other')),
+  organizer TEXT NULL,
+  registration_url TEXT NULL,
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'cancelled')),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  seed_key TEXT UNIQUE NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_starts_at
+  ON events(starts_at);
+
+CREATE TABLE IF NOT EXISTS event_bookmarks (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  event_id INTEGER NOT NULL REFERENCES events(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, event_id)
+);

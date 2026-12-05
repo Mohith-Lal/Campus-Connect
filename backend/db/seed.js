@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import campusLocations from '../../src/data/campusLocations.js'
 import db from '../src/config/db.js'
 import { seedTimetable, timetableSeedEntries } from './timetableSeed.js'
+import { seedSampleContent, sampleAnnouncementCount, sampleEventCount } from './announcementsSeed.js'
 
 // Faculty accounts: add or update demo faculty accounts here.
 export const facultyAccounts = [
@@ -243,13 +244,14 @@ export async function seedAllData() {
   await seedDemoUsers()
   seedFacultyProfiles()
   seedTimetable()
+  seedSampleContent()
 }
 
 const invokedPath = process.argv[1] && resolve(process.argv[1])
 if (invokedPath === fileURLToPath(import.meta.url)) {
   await seedAllData()
   console.log(
-    `Seeded ${campusLocations.length} campus locations, ${getDemoUsers().length} users, ${facultyDirectoryDetails.length} faculty profiles, and ${timetableSeedEntries.length} timetable entries.`,
+    `Seeded ${campusLocations.length} campus locations, ${getDemoUsers().length} users, ${facultyDirectoryDetails.length} faculty profiles, ${timetableSeedEntries.length} timetable entries, ${sampleAnnouncementCount} sample announcements, and ${sampleEventCount} sample events.`,
   )
   db.close()
 }
