@@ -1,0 +1,29 @@
+import process from 'node:process'
+import cors from 'cors'
+import express from 'express'
+import helmet from 'helmet'
+import './config/db.js'
+
+const app = express()
+const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173'
+
+app.use(helmet())
+app.use(cors({ origin: clientOrigin }))
+app.use(express.json())
+
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok' })
+})
+
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found' })
+})
+
+app.use((err, req, res, next) => {
+  void next
+  res.status(err.status || err.statusCode || 500).json({
+    error: err.message || 'Internal server error',
+  })
+})
+
+export default app

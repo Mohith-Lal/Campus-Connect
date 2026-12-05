@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Backend secrets, dependencies, and SQLite databases
+/backend/.env
+/backend/node_modules/
+*.db

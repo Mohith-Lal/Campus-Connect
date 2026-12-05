@@ -1,0 +1,1 @@
+-- Campus Connect database schema. Tables will be added here.
