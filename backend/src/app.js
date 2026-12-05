@@ -7,6 +7,7 @@ import { getJwtSecret } from './config/auth.js'
 import authRouter from './routes/auth.js'
 import facultyRouter from './routes/faculty.js'
 import locationsRouter from './routes/locations.js'
+import timetableRouter from './routes/timetable.js'
 
 getJwtSecret()
 
@@ -23,6 +24,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRouter)
 app.use('/api/faculty', facultyRouter)
+app.use('/api/timetable', timetableRouter)
 app.use('/api/locations', locationsRouter)
 
 app.use((req, res) => {

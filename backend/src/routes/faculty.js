@@ -6,6 +6,12 @@ import {
   listFaculty,
   updateFacultyMember,
 } from '../controllers/facultyController.js'
+import {
+  clearFacultyAvailabilityOverride,
+  getFacultyMemberAvailability,
+  listFacultyAvailability,
+  setFacultyAvailabilityOverride,
+} from '../controllers/availabilityController.js'
 import { requireAuth, requireRole } from '../middleware/requireAuth.js'
 import { validateBody } from '../middleware/validateBody.js'
 import {
@@ -16,6 +22,10 @@ import {
 const facultyRouter = Router()
 
 facultyRouter.use(requireAuth)
+facultyRouter.post('/availability/override', setFacultyAvailabilityOverride)
+facultyRouter.get('/availability', listFacultyAvailability)
+facultyRouter.delete('/:id/availability/override', clearFacultyAvailabilityOverride)
+facultyRouter.get('/:id/availability', getFacultyMemberAvailability)
 facultyRouter.get('/', listFaculty)
 facultyRouter.get('/:id', getFacultyMember)
 facultyRouter.post('/', requireRole('admin'), validateBody(createFacultySchema), createFacultyMember)

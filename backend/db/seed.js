@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import campusLocations from '../../src/data/campusLocations.js'
 import db from '../src/config/db.js'
+import { seedTimetable, timetableSeedEntries } from './timetableSeed.js'
 
 // Faculty accounts: add or update demo faculty accounts here.
 export const facultyAccounts = [
@@ -39,7 +40,7 @@ export const facultyDirectoryDetails = [
     email: 'geethapatil@gmail.com',
     name: 'Geetha Patil',
     designation: 'Assistant Professor',
-    subjects: ['DBMS'],
+    subjects: ['CN'],
     staff_room: 'Lab Block, 6th Floor (Staff Room)',
     phone: null,
     photo_url: null,
@@ -241,13 +242,14 @@ export async function seedAllData() {
   seedCampusLocations()
   await seedDemoUsers()
   seedFacultyProfiles()
+  seedTimetable()
 }
 
 const invokedPath = process.argv[1] && resolve(process.argv[1])
 if (invokedPath === fileURLToPath(import.meta.url)) {
   await seedAllData()
   console.log(
-    `Seeded ${campusLocations.length} campus locations, ${getDemoUsers().length} users, and ${facultyDirectoryDetails.length} faculty profiles.`,
+    `Seeded ${campusLocations.length} campus locations, ${getDemoUsers().length} users, ${facultyDirectoryDetails.length} faculty profiles, and ${timetableSeedEntries.length} timetable entries.`,
   )
   db.close()
 }

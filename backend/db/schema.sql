@@ -32,3 +32,42 @@ CREATE TABLE IF NOT EXISTS faculty (
   photo_url TEXT NULL,
   is_active INTEGER NOT NULL DEFAULT 1
 );
+
+CREATE TABLE IF NOT EXISTS timetable_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  faculty_id INTEGER NOT NULL REFERENCES faculty(id),
+  section TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  day_of_week INTEGER NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  room TEXT NULL,
+  is_seeded INTEGER NOT NULL DEFAULT 0,
+  seed_key TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK (start_time < end_time)
+);
+
+CREATE INDEX IF NOT EXISTS idx_timetable_faculty_day_time
+  ON timetable_entries(faculty_id, day_of_week, start_time);
+
+CREATE TABLE IF NOT EXISTS availability_overrides (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  faculty_id INTEGER NOT NULL REFERENCES faculty(id),
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NOT NULL,
+  status TEXT NOT NULL,
+  reason TEXT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER NULL REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK (starts_at < ends_at)
+);
+
+CREATE TABLE IF NOT EXISTS calendar_holidays (
+  local_date TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER NULL REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
