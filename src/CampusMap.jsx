@@ -11,6 +11,7 @@ import {
   MapPin,
   RotateCcw,
   Search,
+  X,
 } from 'lucide-react'
 import {
   CircleMarker,
@@ -260,7 +261,12 @@ function CampusLocationMarker({ location, selected }) {
   )
 }
 
-function CampusMap() {
+function CampusMap({
+  initialDestination = null,
+  mapNavigationBanner = null,
+  onInitialDestinationConsumed,
+  onClearNavigationBanner,
+}) {
   const { theme } = useTheme()
   const [campusLocations, setCampusLocations] = useState([])
   const [locationsLoading, setLocationsLoading] = useState(true)
@@ -305,6 +311,10 @@ function CampusMap() {
   const latestReliableGpsRef = useRef(null)
   const rerouteAttemptedRef = useRef(false)
   const rerouteCoordinatorRef = useRef(null)
+  const handledDestinationRef = useRef(null)
+  const automaticRouteDestinationRef = useRef(null)
+  const automaticStartDestinationRef = useRef(null)
+  const handoffHandlersRef = useRef(null)
   if (rerouteCoordinatorRef.current === null) {
     rerouteCoordinatorRef.current = createRerouteCoordinator()
   }
@@ -786,6 +796,94 @@ function CampusMap() {
     setRouteUpdatedMessage('')
   }
 
+  useEffect(() => {
+    handoffHandlersRef.current = {
+      selectLocation,
+      handleDestinationSelection,
+      requestUserLocation,
+      findRoute,
+      startNavigation,
+    }
+  })
+
+  useEffect(() => {
+    const destinationId = initialDestination?.destinationId
+    if (
+      !destinationId ||
+      handledDestinationRef.current === destinationId ||
+      locationsLoading ||
+      walkingPathsLoading
+    ) {
+      return
+    }
+
+    const location = campusLocations.find((entry) => entry.id === destinationId)
+    if (!location) {
+      onInitialDestinationConsumed?.()
+      return
+    }
+
+    const timer = window.setTimeout(() => {
+      handledDestinationRef.current = destinationId
+      automaticRouteDestinationRef.current = destinationId
+      automaticStartDestinationRef.current = destinationId
+      handoffHandlersRef.current?.selectLocation(location)
+      handoffHandlersRef.current?.handleDestinationSelection({
+        target: { value: destinationId },
+      })
+      handoffHandlersRef.current?.requestUserLocation()
+      onInitialDestinationConsumed?.()
+    }, 0)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    campusLocations,
+    initialDestination,
+    locationsLoading,
+    onInitialDestinationConsumed,
+    walkingPathsLoading,
+  ])
+
+  useEffect(() => {
+    if (
+      !automaticRouteDestinationRef.current ||
+      automaticRouteDestinationRef.current !== routeDestinationId ||
+      !gpsFix ||
+      !graph ||
+      walkingPathsLoading ||
+      gpsLoading
+    ) {
+      return
+    }
+
+    const destinationId = automaticRouteDestinationRef.current
+    const timer = window.setTimeout(() => {
+      automaticRouteDestinationRef.current = null
+      handoffHandlersRef.current?.findRoute()
+    }, 0)
+    return () => {
+      window.clearTimeout(timer)
+      automaticRouteDestinationRef.current = destinationId
+    }
+  }, [gpsFix, gpsLoading, graph, routeDestinationId, walkingPathsLoading])
+
+  useEffect(() => {
+    if (
+      !automaticStartDestinationRef.current ||
+      automaticStartDestinationRef.current !== routeDestinationId ||
+      routeResult?.status !== 'found' ||
+      gpsLoading
+    ) {
+      return
+    }
+
+    const timer = window.setTimeout(() => {
+      automaticStartDestinationRef.current = null
+      handoffHandlersRef.current?.startNavigation()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [gpsLoading, routeDestinationId, routeResult])
+
   const retryReroute = () => {
     const latestFix = latestReliableGpsRef.current
     if (!latestFix || latestFix.accuracy > MAX_GPS_ACCURACY_METERS) return
@@ -798,10 +896,20 @@ function CampusMap() {
 
   const recenterOnUser = () => setIsFollowingUser(true)
 
-  const formatDistance = (distanceMeters) =>
-    distanceMeters >= 1000
+  function formatDistance(distanceMeters) {
+    return distanceMeters >= 1000
       ? `${(distanceMeters / 1000).toFixed(2)} km`
       : `${Math.round(distanceMeters)} m`
+  }
+
+  const navigationAsOf = mapNavigationBanner?.asOf
+    ? new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }).format(new Date(mapNavigationBanner.asOf))
+    : ''
 
   return (
     <section className="page-enter">
@@ -1260,6 +1368,25 @@ function CampusMap() {
           <MapPin size={13} className="text-brand" />
           BMS Institute of Technology and Management
         </div>
+        {mapNavigationBanner && (
+          <div className="absolute left-3 right-3 top-12 z-[1000] flex max-w-xl items-start justify-between gap-3 rounded-xl border border-brand-accent/30 bg-surface/95 px-3 py-2.5 text-[11px] text-primary shadow-md backdrop-blur-sm sm:left-auto sm:right-3 sm:top-3">
+            <p className="min-w-0 leading-relaxed">
+              <span className="font-semibold">
+                Navigating to {mapNavigationBanner.facultyName}:
+              </span>{' '}
+              {mapNavigationBanner.label}
+              <span className="ml-1 text-muted">as of {navigationAsOf}</span>
+            </p>
+            <button
+              aria-label="Clear faculty navigation banner"
+              className="shrink-0 rounded-md p-1 text-muted transition hover:bg-elevated hover:text-primary focus:outline-none focus:ring-2 focus:ring-brand"
+              onClick={() => onClearNavigationBanner?.()}
+              type="button"
+            >
+              <X aria-hidden="true" size={14} />
+            </button>
+          </div>
+        )}
       </div>
       <p className="mt-2 text-[10px] text-faint">
         Map data © OpenStreetMap contributors. Location services are coming soon.

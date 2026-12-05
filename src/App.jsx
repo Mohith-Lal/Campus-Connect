@@ -563,11 +563,19 @@ function App() {
   const [activePage, setActivePage] = useState("Dashboard");
   const [searchTerm, setSearchTerm] = useState("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [pendingMapDestination, setPendingMapDestination] = useState(null);
+  const [mapNavigationBanner, setMapNavigationBanner] = useState(null);
 
   const navigateTo = (page) => {
     setActivePage(page);
     setSearchTerm("");
     setIsSidebarOpen(false);
+  };
+
+  const navigateToFacultyLocation = (destination) => {
+    setPendingMapDestination(destination);
+    setMapNavigationBanner(destination);
+    navigateTo("Campus Map");
   };
 
   if (loading) {
@@ -636,9 +644,14 @@ function App() {
               user={user}
             />
           ) : activePage === "Campus Map" ? (
-            <CampusMap />
+            <CampusMap
+              initialDestination={pendingMapDestination}
+              mapNavigationBanner={mapNavigationBanner}
+              onInitialDestinationConsumed={() => setPendingMapDestination(null)}
+              onClearNavigationBanner={() => setMapNavigationBanner(null)}
+            />
           ) : activePage === "Faculty" ? (
-            <Faculty />
+            <Faculty onNavigate={navigateToFacultyLocation} />
           ) : activePage === "Events" ? (
             <Events onNavigate={navigateTo} user={user} />
           ) : activePage === "Announcements" ? (

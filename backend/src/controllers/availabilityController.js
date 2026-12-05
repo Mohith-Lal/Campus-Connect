@@ -1,5 +1,10 @@
 import process from 'node:process'
-import { getAllFacultyAvailability, getFacultyAvailability } from '../services/availabilityService.js'
+import {
+  getAllFacultyAvailability,
+  getEndOfLocalDay,
+  getFacultyAvailability,
+  getRunningClassEnd,
+} from '../services/availabilityService.js'
 import { httpError } from '../utils/httpError.js'
 import { availabilityQuerySchema } from '../validators/availabilitySchemas.js'
 import db from '../config/db.js'
@@ -7,16 +12,31 @@ import { z } from 'zod'
 
 const overrideSchema = z.object({
   faculty_id: z.number().int().positive(),
-  status: z.literal('unavailable'),
+  status: z.enum(['available', 'unavailable']),
   reason: z.string().max(120).optional().default(''),
-  until: z.string().datetime({ offset: true }),
+  starts_at: z.string().datetime({ offset: true }).optional(),
+  ends_at: z.string().datetime({ offset: true }).optional(),
+  duration: z.union([
+    z.enum(['class_end', 'rest_of_day']),
+    z.number().int().min(5).max(480),
+  ]).optional(),
+  until: z.string().datetime({ offset: true }).optional(),
+}).superRefine((value, context) => {
+  const endFields = [value.ends_at, value.until].filter(Boolean)
+  if (endFields.length > 1 || (value.duration !== undefined) === (endFields.length === 1)) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Provide exactly one of duration or ends_at',
+      path: ['duration'],
+    })
+  }
 })
 
 const facultyOwner = db.prepare('SELECT user_id FROM faculty WHERE id = ? AND is_active = 1')
 const deactivateOverrides = db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ? AND is_active = 1')
 const createOverride = db.prepare(`
   INSERT INTO availability_overrides (faculty_id, starts_at, ends_at, status, reason, created_by)
-  VALUES (?, ?, ?, 'unavailable', ?, ?)
+  VALUES (?, ?, ?, ?, ?, ?)
 `)
 const clearOverrides = db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ? AND is_active = 1')
 
@@ -31,24 +51,69 @@ export function setFacultyAvailabilityOverride(req, res, next) {
     next(httpError(400, parsed.error.issues[0]?.message || 'Invalid override'))
     return
   }
-  const { faculty_id: facultyId, reason, until } = parsed.data
+  const { faculty_id: facultyId, reason, starts_at: requestedStart, ends_at: requestedEnd, duration, until } = parsed.data
   if (!canManageFaculty(req, facultyId)) {
     next(httpError(403, 'You do not have permission to update this availability'))
     return
   }
-  const end = new Date(until)
-  if (end <= new Date()) {
-    next(httpError(400, 'Until must be in the future'))
+
+  let now
+  let end
+  try {
+    now = getRequestedNow(req)
+    if (duration === 'class_end') {
+      end = getRunningClassEnd(facultyId, now)
+      if (!end) {
+        next(httpError(400, 'No class is currently running for this faculty member'))
+        return
+      }
+    } else if (duration === 'rest_of_day') {
+      end = getEndOfLocalDay(now)
+    } else if (typeof duration === 'number') {
+      end = new Date(now.getTime() + duration * 60 * 1000)
+    } else {
+      end = new Date(requestedEnd || until)
+    }
+  } catch (error) {
+    next(error)
     return
   }
-  const now = new Date().toISOString()
+
+  const start = requestedStart ? new Date(requestedStart) : now
+  if (end <= now) {
+    next(httpError(400, 'Override end time must be in the future'))
+    return
+  }
+  if (start >= end) {
+    next(httpError(400, 'Override start time must be before its end time'))
+    return
+  }
+
+  const startsAt = start.toISOString()
+  const endsAt = end.toISOString()
+  const normalizedReason = reason.trim()
   const transaction = db.transaction(() => {
     deactivateOverrides.run(facultyId)
-    createOverride.run(facultyId, now, end.toISOString(), reason.trim(), req.user.id)
+    const result = createOverride.run(
+      facultyId,
+      startsAt,
+      endsAt,
+      parsed.data.status,
+      normalizedReason,
+      req.user.id,
+    )
+    return Number(result.lastInsertRowid)
   })
   try {
-    transaction()
-    res.status(201).json({ status: 'unavailable', reason: reason.trim(), until: end.toISOString() })
+    const id = transaction()
+    res.status(201).json({
+      id,
+      status: parsed.data.status,
+      reason: normalizedReason,
+      starts_at: startsAt,
+      ends_at: endsAt,
+      until: endsAt,
+    })
   } catch (error) {
     next(error)
   }

@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
-import { Building2, MapPin, Phone, Search, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  Building2,
+  Check,
+  MapPin,
+  Navigation,
+  Phone,
+  Search,
+  X,
+} from "lucide-react";
 import { apiRequest } from "../api/client.js";
 import { useAuth } from "../auth/useAuth.js";
 
@@ -42,6 +50,8 @@ function StatusBadge({ availability, loading, failed }) {
       </span>
     );
   const status = availability?.status || "unknown";
+  const override =
+    availability?.source === "override" ? availability.override : null;
   const styles = {
     in_class: "bg-status-class/10 text-status-class border-status-class/35",
     available:
@@ -58,7 +68,7 @@ function StatusBadge({ availability, loading, failed }) {
     available: "Available",
     off_hours: "Outside college hours",
     holiday: "Holiday",
-    unavailable: `Unavailable${availability?.until ? ` until ${availabilityTime(availability.until)}` : ""}`,
+    unavailable: `Unavailable${!override && availability?.until ? ` until ${availabilityTime(availability.until)}` : ""}`,
     unknown: "No timetable",
   };
   const nextClass = availability?.nextClass;
@@ -82,11 +92,25 @@ function StatusBadge({ availability, loading, failed }) {
           </span>
         )}
       {(status === "holiday" || status === "unavailable") &&
-        availability?.reason && (
+        availability?.reason &&
+        !override && (
           <span className="max-w-full truncate font-medium">
             {availability.reason}
           </span>
         )}
+      {override && (
+        <span className="flex flex-col gap-0.5 font-medium">
+          <span className="text-[9px] font-bold uppercase tracking-wide">
+            Marked by faculty
+          </span>
+          {override.reason && (
+            <span className="max-w-full truncate">{override.reason}</span>
+          )}
+          {override.ends_at && (
+            <span>until {availabilityTime(override.ends_at)}</span>
+          )}
+        </span>
+      )}
       {status === "off_hours" && nextClass && (
         <span className="font-medium">
           Next: {day} {availabilityTime(nextClass.start_time)}
@@ -95,22 +119,6 @@ function StatusBadge({ availability, loading, failed }) {
       )}
     </span>
   );
-}
-
-function localInputValue(date) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const values = Object.fromEntries(
-    parts.map(({ type, value }) => [type, value]),
-  );
-  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
 }
 
 function inputToIso(value) {
@@ -148,20 +156,386 @@ function FacultyAvatar({ member, status, large = false }) {
   );
 }
 
+function NavigateToFacultyButton({ member, availability, onNavigate }) {
+  const destination = availability?.destination;
+  const canNavigate = Boolean(destination?.locationId);
+  const label = !destination
+    ? "Navigate"
+    : destination.kind === "class"
+      ? "Go to class"
+      : "Go to staff room";
+
+  return (
+    <div className="mt-3">
+      <button
+        aria-label={`Navigate to ${member.name}`}
+        className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-brand-accent/40 bg-brand-accent/10 px-3 py-2 text-[11px] font-semibold text-brand transition hover:bg-brand-accent/15 focus:outline-none focus:ring-4 focus:ring-brand disabled:cursor-not-allowed disabled:opacity-60"
+        disabled={!canNavigate}
+        onClick={() => {
+          if (!destination?.locationId) return;
+          const simulatedNow = import.meta.env.DEV
+            ? document.getElementById("faculty-time-simulator")?.value
+            : "";
+          const asOf = simulatedNow
+            ? inputToIso(simulatedNow)
+            : new Date().toISOString();
+          onNavigate({
+            destinationId: destination.locationId,
+            facultyName: member.name,
+            label: destination.label,
+            asOf,
+          });
+        }}
+        title={
+          !destination
+            ? "No location available"
+            : !destination.locationId
+              ? "Location not on the map yet"
+              : undefined
+        }
+        type="button"
+      >
+        <Navigation aria-hidden="true" size={14} />
+        {label}
+      </button>
+      {destination && !destination.locationId && (
+        <p className="mt-2 text-[10px] leading-relaxed text-muted" role="status">
+          Location not on the map yet: {destination.label}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AvailabilityToggle({
+  member,
+  availability,
+  canManageAvailability,
+  availabilityLoading,
+  availabilityQuery,
+  refreshAvailability,
+}) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [duration, setDuration] = useState("60");
+  const [selectedReason, setSelectedReason] = useState("");
+  const [customReason, setCustomReason] = useState("");
+  const [customUntil, setCustomUntil] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
+  const [actionError, setActionError] = useState("");
+  const rootRef = useRef(null);
+  const switchRef = useRef(null);
+  const firstOptionRef = useRef(null);
+  const popoverId = useId();
+  const status = availability?.status || "unknown";
+  const checked = status === "available";
+  const hasOverride = availability?.source === "override";
+  const nextStatus = checked ? "unavailable" : "available";
+  const reasonOptions =
+    nextStatus === "available"
+      ? ["Class cancelled", "Free period", "In staff room"]
+      : ["Meeting", "Lunch", "Away from desk"];
+  const canUseClassEnd = nextStatus === "available" && status === "in_class";
+
+  useEffect(() => {
+    if (!open) return undefined;
+    firstOptionRef.current?.focus();
+    const closeOnOutsideClick = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      switchRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+
+  const openPopover = () => {
+    setSelectedReason("");
+    setCustomReason("");
+    setCustomUntil("");
+    setDuration(canUseClassEnd ? "class_end" : "60");
+    setActionError("");
+    setActionMessage("");
+    setOpen(true);
+  };
+
+  const runAction = async (targetStatus) => {
+    setSaving(true);
+    setActionError("");
+    setActionMessage("");
+    let response;
+    let actionErrorMessage = "";
+    try {
+      if (targetStatus === "clear") {
+        await apiRequest(`/faculty/${member.id}/availability/override`, {
+          method: "DELETE",
+        });
+      } else {
+        const reason = [selectedReason, customReason.trim()]
+          .filter(Boolean)
+          .join(" · ")
+          .slice(0, 120);
+        const body = {
+          faculty_id: member.id,
+          status: targetStatus,
+          reason,
+        };
+        if (duration === "advanced") {
+          if (!customUntil) {
+            setActionError("Choose an end time for the advanced duration.");
+            setSaving(false);
+            return;
+          }
+          body.ends_at = inputToIso(customUntil);
+        } else {
+          body.duration = /^\d+$/.test(duration) ? Number(duration) : duration;
+        }
+        response = await apiRequest(
+          `/faculty/availability/override${availabilityQuery}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        );
+      }
+    } catch (error) {
+      actionErrorMessage =
+        error.message || "Availability could not be updated.";
+    }
+
+    let refreshed;
+    try {
+      refreshed = await refreshAvailability();
+    } catch {
+      refreshed = false;
+    }
+
+    if (actionErrorMessage) {
+      setActionError(actionErrorMessage);
+    } else if (!refreshed) {
+      setActionError("The change could not be confirmed because status failed to refresh.");
+    } else if (targetStatus === "clear") {
+      setActionMessage("Availability override cleared; timetable status restored.");
+      setOpen(false);
+      switchRef.current?.focus();
+    } else {
+      const end = response?.ends_at || response?.until;
+      setActionMessage(
+        end
+          ? `You're now shown as ${targetStatus} until ${availabilityTime(end)}`
+          : "Availability updated.",
+      );
+      setOpen(false);
+      switchRef.current?.focus();
+    }
+    setSaving(false);
+  };
+
+  if (!canManageAvailability) return null;
+
+  return (
+    <div className="relative mt-3" ref={rootRef}>
+      <div className="flex min-h-10 items-center gap-2">
+        <button
+          aria-checked={checked}
+          aria-controls={open ? popoverId : undefined}
+          aria-expanded={open}
+          className="inline-flex min-h-10 items-center gap-2 rounded-lg px-1 text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30 disabled:cursor-wait disabled:opacity-60"
+          disabled={saving || availabilityLoading}
+          onClick={() => {
+            if (hasOverride) {
+              void runAction("clear");
+            } else if (open) {
+              setOpen(false);
+            } else {
+              openPopover();
+            }
+          }}
+          ref={switchRef}
+          role="switch"
+          type="button"
+        >
+          <span
+            aria-hidden="true"
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${checked ? "bg-status-available" : "bg-line"}`}
+          >
+            <span
+              className={`inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface shadow-sm transition-transform ${checked ? "translate-x-[22px]" : "translate-x-0.5"}`}
+            />
+          </span>
+          <span>I'm available</span>
+        </button>
+        {saving && (
+          <span className="text-[10px] text-muted" role="status">
+            Saving…
+          </span>
+        )}
+      </div>
+
+      {open && (
+        <section
+          aria-labelledby={`${popoverId}-title`}
+          className="absolute left-0 top-full z-30 mt-2 w-[min(21rem,calc(100vw-2.5rem))] rounded-2xl border border-line bg-surface p-4 shadow-xl"
+          id={popoverId}
+          role="dialog"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <h3
+              className="text-sm font-bold text-primary"
+              id={`${popoverId}-title`}
+            >
+              Mark {member.name} {nextStatus}
+            </h3>
+            <button
+              aria-label="Close availability options"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-elevated focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30"
+              onClick={() => {
+                setOpen(false);
+                switchRef.current?.focus();
+              }}
+              type="button"
+            >
+              <X aria-hidden="true" size={16} />
+            </button>
+          </div>
+
+          <div className="mt-4">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-faint">
+              Reason
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {reasonOptions.map((reason, index) => (
+                <button
+                  aria-pressed={selectedReason === reason}
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition ${selectedReason === reason ? "border-brand-accent bg-brand-accent/10 text-brand" : "border-line bg-elevated text-muted hover:text-primary"}`}
+                  key={reason}
+                  onClick={() => setSelectedReason(selectedReason === reason ? "" : reason)}
+                  ref={index === 0 ? firstOptionRef : undefined}
+                  type="button"
+                >
+                  {selectedReason === reason && (
+                    <Check aria-hidden="true" size={13} />
+                  )}
+                  {reason}
+                </button>
+              ))}
+            </div>
+            <label className="mt-3 block text-[11px] font-medium text-muted">
+              Add a note (optional)
+              <input
+                className="mt-1 h-10 w-full rounded-xl border border-line bg-elevated px-3 text-xs text-primary placeholder:text-faint focus:border-brand-accent focus:outline-none focus:ring-4 focus:ring-brand/20"
+                maxLength={120}
+                onChange={(event) => setCustomReason(event.target.value)}
+                placeholder="Up to 120 characters"
+                value={customReason}
+              />
+            </label>
+          </div>
+
+          <div className="mt-4">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-faint">
+              Duration
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[
+                ...(canUseClassEnd
+                  ? [{ value: "class_end", label: "Until this class ends" }]
+                  : []),
+                { value: "60", label: "1 hour" },
+                { value: "rest_of_day", label: "Rest of today" },
+              ].map((option) => (
+                <button
+                  aria-pressed={duration === option.value}
+                  className={`inline-flex min-h-10 items-center rounded-full border px-3 text-[11px] font-semibold transition ${duration === option.value ? "border-brand-accent bg-brand-accent/10 text-brand" : "border-line bg-elevated text-muted hover:text-primary"}`}
+                  key={option.value}
+                  onClick={() => setDuration(option.value)}
+                  type="button"
+                >
+                  {option.label}
+                </button>
+              ))}
+              <button
+                aria-pressed={duration === "advanced"}
+                className={`inline-flex min-h-10 items-center rounded-full border px-3 text-[11px] font-semibold transition ${duration === "advanced" ? "border-brand-accent bg-brand-accent/10 text-brand" : "border-line bg-elevated text-muted hover:text-primary"}`}
+                onClick={() => setDuration("advanced")}
+                type="button"
+              >
+                Advanced
+              </button>
+            </div>
+            {duration === "advanced" && (
+              <label className="mt-3 block text-[11px] font-medium text-muted">
+                Until (Asia/Kolkata)
+                <input
+                  className="mt-1 h-10 w-full rounded-xl border border-line bg-elevated px-3 text-xs text-primary focus:border-brand-accent focus:outline-none focus:ring-4 focus:ring-brand/20"
+                  onChange={(event) => setCustomUntil(event.target.value)}
+                  required
+                  type="datetime-local"
+                  value={customUntil}
+                />
+              </label>
+            )}
+          </div>
+
+          {actionError && (
+            <p className="mt-3 text-xs text-status-unavailable" role="alert">
+              {actionError}
+            </p>
+          )}
+          <button
+            className="mt-4 inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-brand-fill px-4 text-xs font-semibold text-white transition hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30 disabled:cursor-wait disabled:opacity-60"
+            disabled={saving}
+            onClick={() => void runAction(nextStatus)}
+            type="button"
+          >
+            {saving ? "Saving…" : `Confirm ${nextStatus}`}
+          </button>
+        </section>
+      )}
+
+      {actionMessage && (
+        <p className="mt-2 text-[11px] font-medium text-status-available" role="status">
+          {actionMessage}
+        </p>
+      )}
+      {!open && actionError && (
+        <p className="mt-2 text-[11px] text-status-unavailable" role="alert">
+          {actionError}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function FacultyCard({
   member,
   availability,
   availabilityLoading,
   availabilityFailed,
+  canManageAvailability,
+  availabilityQuery,
+  refreshAvailability,
   onSelect,
+  onNavigate,
 }) {
   return (
-    <button
-      className="flex h-full w-full flex-col rounded-2xl border border-line/80 bg-surface p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand-accent hover:shadow-md focus:outline-none focus:ring-4 focus:ring-brand"
-      onClick={() => onSelect(member)}
-      type="button"
-    >
-      <div className="flex w-full items-start gap-3.5">
+    <article className="flex h-full flex-col rounded-2xl border border-line/80 bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-accent hover:shadow-md">
+      <button
+        className="flex w-full flex-col text-left focus:outline-none focus:ring-4 focus:ring-brand"
+        onClick={() => onSelect(member)}
+        type="button"
+      >
+        <span className="flex w-full items-start gap-3.5">
         <FacultyAvatar member={member} status={availability?.status} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-bold text-primary">
@@ -178,7 +552,7 @@ function FacultyCard({
             </span>
           )}
         </span>
-      </div>
+        </span>
 
       {member.subjects?.length > 0 && (
         <span className="mt-4 flex flex-wrap gap-1.5">
@@ -207,7 +581,23 @@ function FacultyCard({
           failed={availabilityFailed}
         />
       </span>
-    </button>
+      </button>
+      <NavigateToFacultyButton
+        availability={availability}
+        member={member}
+        onNavigate={onNavigate}
+      />
+      {canManageAvailability && (
+        <AvailabilityToggle
+          availability={availability}
+          availabilityLoading={availabilityLoading}
+          availabilityQuery={availabilityQuery}
+          canManageAvailability={canManageAvailability}
+          member={member}
+          refreshAvailability={refreshAvailability}
+        />
+      )}
+    </article>
   );
 }
 
@@ -218,15 +608,12 @@ function FacultyDetail({
   availabilityFailed,
   canManageAvailability,
   refreshAvailability,
+  availabilityQuery,
+  onNavigate,
   onClose,
 }) {
   const [timetable, setTimetable] = useState([]);
   const [timetableError, setTimetableError] = useState("");
-  const [reason, setReason] = useState("");
-  const [until, setUntil] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [actionMessage, setActionMessage] = useState("");
-  const [actionError, setActionError] = useState("");
 
   useEffect(() => {
     const closeOnEscape = (event) => {
@@ -253,66 +640,6 @@ function FacultyDetail({
   }).format(new Date());
   const dayEntries = (day) =>
     timetable.filter((entry) => entry.day_of_week === day);
-  const setQuickUntil = (kind) => {
-    const now = new Date();
-    if (kind === "hour") now.setTime(now.getTime() + 60 * 60 * 1000);
-    else {
-      const parts = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Kolkata",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).formatToParts(now);
-      const date = Object.fromEntries(
-        parts.map(({ type, value }) => [type, value]),
-      );
-      setUntil(`${date.year}-${date.month}-${date.day}T23:59`);
-      return;
-    }
-    setUntil(localInputValue(now));
-  };
-
-  const submitOverride = async (event) => {
-    event.preventDefault();
-    setSaving(true);
-    setActionError("");
-    setActionMessage("");
-    try {
-      await apiRequest("/faculty/availability/override", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          faculty_id: member.id,
-          status: "unavailable",
-          reason,
-          until: inputToIso(until),
-        }),
-      });
-      setActionMessage("Availability updated.");
-      await refreshAvailability();
-    } catch (error) {
-      setActionError(error.message || "Availability could not be updated.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const clearOverride = async () => {
-    setSaving(true);
-    setActionError("");
-    setActionMessage("");
-    try {
-      await apiRequest(`/faculty/${member.id}/availability/override`, {
-        method: "DELETE",
-      });
-      setActionMessage("Availability override cleared.");
-      await refreshAvailability();
-    } catch (error) {
-      setActionError(error.message || "Override could not be cleared.");
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <div
@@ -434,6 +761,21 @@ function FacultyDetail({
             loading={availabilityLoading}
             failed={availabilityFailed}
           />
+          <NavigateToFacultyButton
+            availability={availability}
+            member={member}
+            onNavigate={onNavigate}
+          />
+          {canManageAvailability && (
+            <AvailabilityToggle
+              availability={availability}
+              availabilityLoading={availabilityLoading}
+              availabilityQuery={availabilityQuery}
+              canManageAvailability={canManageAvailability}
+              member={member}
+              refreshAvailability={refreshAvailability}
+            />
+          )}
         </div>
 
         <section className="mt-6 border-t border-line pt-5">
@@ -482,99 +824,12 @@ function FacultyDetail({
           )}
         </section>
 
-        {canManageAvailability && (
-          <section className="mt-6 border-t border-line pt-5">
-            <h3 className="mb-3 text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
-              Set my availability
-            </h3>
-            {availability?.status === "unavailable" && availability.until && (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-status-unavailable/10 p-3 text-xs text-status-unavailable">
-                <span>
-                  Active override until {availabilityTime(availability.until)}
-                  {availability.reason ? ` · ${availability.reason}` : ""}
-                </span>
-                <button
-                  className="rounded-lg bg-surface px-3 py-1.5 font-semibold"
-                  disabled={saving}
-                  onClick={clearOverride}
-                  type="button"
-                >
-                  Clear
-                </button>
-              </div>
-            )}
-            <form className="space-y-3" onSubmit={submitOverride}>
-              <label className="block text-xs font-medium text-muted">
-                Status
-                <select
-                  className="mt-1 block h-10 w-full rounded-xl border border-line bg-elevated px-3 text-xs text-primary"
-                  disabled
-                  value="unavailable"
-                >
-                  <option value="unavailable">Unavailable</option>
-                </select>
-              </label>
-              <label className="block text-xs font-medium text-muted">
-                Reason
-                <input
-                  className="mt-1 block h-10 w-full rounded-xl border border-line bg-elevated px-3 text-xs text-primary placeholder:text-faint"
-                  maxLength={120}
-                  onChange={(event) => setReason(event.target.value)}
-                  value={reason}
-                />
-              </label>
-              <label className="block text-xs font-medium text-muted">
-                Until
-                <input
-                  className="mt-1 block h-10 w-full rounded-xl border border-line bg-elevated px-3 text-xs text-primary"
-                  onChange={(event) => setUntil(event.target.value)}
-                  required
-                  type="datetime-local"
-                  value={until}
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  className="rounded-lg bg-elevated px-3 py-1.5 text-[11px] font-semibold text-muted"
-                  onClick={() => setQuickUntil("hour")}
-                  type="button"
-                >
-                  1 hour
-                </button>
-                <button
-                  className="rounded-lg bg-elevated px-3 py-1.5 text-[11px] font-semibold text-muted"
-                  onClick={() => setQuickUntil("today")}
-                  type="button"
-                >
-                  Rest of today
-                </button>
-                <button
-                  className="ml-auto rounded-lg bg-brand-fill px-4 py-2 text-[11px] font-semibold text-white transition hover:bg-brand-hover focus-visible:ring-4 focus-visible:ring-brand/30 disabled:opacity-60"
-                  disabled={saving}
-                  type="submit"
-                >
-                  {saving ? "Saving…" : "Set unavailable"}
-                </button>
-              </div>
-            </form>
-            {actionMessage && (
-              <p className="mt-3 text-xs text-status-available" role="status">
-                {actionMessage}
-              </p>
-            )}
-            {actionError && (
-              <p className="mt-3 text-xs text-status-unavailable" role="alert">
-                {actionError}
-              </p>
-            )}
-          </section>
-        )}
       </section>
     </div>
   );
 }
 
-function Faculty() {
+function Faculty({ onNavigate }) {
   const { user } = useAuth();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -606,8 +861,10 @@ function Faculty() {
         Object.fromEntries(result.map((entry) => [entry.faculty_id, entry])),
       );
       setAvailabilityFailed(false);
+      return true;
     } catch {
       setAvailabilityFailed(true);
+      return false;
     } finally {
       setAvailabilityLoading(false);
     }
@@ -761,9 +1018,16 @@ function Faculty() {
               availability={availabilityById[member.id]}
               availabilityFailed={availabilityFailed}
               availabilityLoading={availabilityLoading}
+              availabilityQuery={availabilityQuery}
+              canManageAvailability={
+                user?.role === "admin" ||
+                (user?.role === "faculty" && member.user_id === user.id)
+              }
               key={member.id}
               member={member}
+              onNavigate={onNavigate}
               onSelect={setSelectedMember}
+              refreshAvailability={refreshAvailability}
             />
           ))}
         </div>
@@ -775,11 +1039,13 @@ function Faculty() {
           availability={availabilityById[selectedMember.id]}
           availabilityFailed={availabilityFailed}
           availabilityLoading={availabilityLoading}
+          availabilityQuery={availabilityQuery}
           canManageAvailability={
             user?.role === "admin" ||
             (user?.role === "faculty" && selectedMember.user_id === user.id)
           }
           member={selectedMember}
+          onNavigate={onNavigate}
           refreshAvailability={refreshAvailability}
           onClose={() => setSelectedMember(null)}
         />

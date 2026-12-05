@@ -16,11 +16,15 @@ const [
   { default: db },
   { seedAllData },
   { seedTimetable, timetableSeedEntries, timetableSeedKey, timetableSeedTitle },
+  { getFacultyAvailability, getAllFacultyAvailability },
+  { resolveRoomLocation },
 ] = await Promise.all([
   import('../src/app.js'),
   import('../src/config/db.js'),
   import('../db/seed.js'),
   import('../db/timetableSeed.js'),
+  import('../src/services/availabilityService.js'),
+  import('../src/config/roomLocations.js'),
 ])
 
 let server
@@ -284,6 +288,66 @@ test('production ignores a valid at query', async () => {
   }
 })
 
+test('availability destinations resolve mapped classes and retain unmapped room labels', async () => {
+  const mondayAt0930 = new Date('2026-08-31T04:00:00.000Z')
+  const mondayAt1400 = new Date('2026-08-31T08:30:00.000Z')
+  const mamathaId = facultyIds['mamatha@gmail.com']
+  const geethaId = facultyIds['geethapatil@gmail.com']
+  const nagaId = facultyIds['nagasushma@gmail.com']
+
+  assert.deepEqual(
+    getFacultyAvailability(mamathaId, mondayAt0930).destination,
+    {
+      kind: 'class',
+      label: 'TOC in BSN-CR-101',
+      room: 'BSN-CR-101',
+      locationId: 'b-s-narayan-block',
+    },
+  )
+  const mamathaResponse = await getMemberAvailability(
+    'mamatha@gmail.com',
+    '2026-08-31T09:30:00+05:30',
+  )
+  assert.equal(mamathaResponse.response.status, 200)
+  assert.deepEqual(
+    mamathaResponse.body.destination,
+    getFacultyAvailability(mamathaId, mondayAt0930).destination,
+  )
+  assert.deepEqual(
+    getFacultyAvailability(geethaId, mondayAt1400).destination,
+    {
+      kind: 'class',
+      label: 'CN Lab in 307',
+      room: '307',
+      locationId: null,
+    },
+  )
+
+  const freeNaga = getFacultyAvailability(nagaId, mondayAt0930)
+  assert.equal(freeNaga.status, 'available')
+  assert.deepEqual(freeNaga.destination, {
+    kind: 'staff_room',
+    label: 'Lab Block, 6th Floor (Staff Room)',
+    room: 'Lab Block, 6th Floor (Staff Room)',
+    locationId: null,
+  })
+  assert.equal(resolveRoomLocation('  bSn-cR-101  '), 'b-s-narayan-block')
+
+  const allFaculty = getAllFacultyAvailability(mondayAt0930)
+  assert.deepEqual(
+    allFaculty.find((faculty) => faculty.faculty_id === mamathaId).destination,
+    getFacultyAvailability(mamathaId, mondayAt0930).destination,
+  )
+  const allResponse = await getJson(
+    atPath('/api/faculty/availability', '2026-08-31T09:30:00+05:30'),
+  )
+  assert.equal(allResponse.response.status, 200)
+  assert.deepEqual(
+    allResponse.body.find((faculty) => faculty.faculty_id === mamathaId).destination,
+    getFacultyAvailability(mamathaId, mondayAt0930).destination,
+  )
+})
+
 test('active overrides take priority over holidays and scheduled classes', async () => {
   const mamathaId = facultyIds['mamatha@gmail.com']
   db.prepare(`
@@ -307,8 +371,12 @@ test('active overrides take priority over holidays and scheduled classes', async
 
   assert.equal(overridden.body.status, 'available')
   assert.equal(overridden.body.reason, 'Approved leave')
+  assert.equal(overridden.body.source, 'override')
+  assert.equal(overridden.body.override.status, 'available')
+  assert.equal(overridden.body.destination.kind, 'staff_room')
   assert.equal(holiday.body.status, 'holiday')
   assert.equal(holiday.body.reason, 'Test holiday')
+  db.prepare("DELETE FROM calendar_holidays WHERE local_date = '2026-08-31'").run()
 })
 
 test('faculty can fetch their timetable and manage their own availability override', async () => {
@@ -348,4 +416,188 @@ test('students cannot create availability overrides', async () => {
     until: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   })
   assert.equal(response.response.status, 403)
+})
+
+test('faculty can mark themselves available until their running class ends', async () => {
+  const mamathaId = facultyIds['mamatha@gmail.com']
+  db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ?').run(mamathaId)
+  const at = '2026-08-31T09:30:00+05:30'
+  const created = await sendJson(atPath('/api/faculty/availability/override', at), 'POST', {
+    faculty_id: mamathaId,
+    status: 'available',
+    reason: 'Class cancelled',
+    duration: 'class_end',
+  }, facultyToken)
+
+  assert.equal(created.response.status, 201)
+  assert.equal(created.body.ends_at, '2026-08-31T04:50:00.000Z')
+
+  const current = await getMemberAvailability('mamatha@gmail.com', at)
+  assert.equal(current.body.status, 'available')
+  assert.equal(current.body.source, 'override')
+  assert.equal(current.body.override.status, 'available')
+  assert.equal(current.body.override.reason, 'Class cancelled')
+  assert.equal(current.body.override.created_by_name, 'Mamatha')
+  assert.deepEqual(current.body.destination, {
+    kind: 'staff_room',
+    label: 'Lab Block, 6th Floor (Staff Room)',
+    room: 'Lab Block, 6th Floor (Staff Room)',
+    locationId: null,
+  })
+
+  const all = await getJson(atPath('/api/faculty/availability', at))
+  const inAll = all.body.find((member) => member.faculty_id === mamathaId)
+  assert.equal(inAll.source, 'override')
+  assert.equal(inAll.override.id, created.body.id)
+
+  const afterClass = await getMemberAvailability(
+    'mamatha@gmail.com',
+    '2026-08-31T10:20:01+05:30',
+  )
+  assert.equal(afterClass.body.status, 'available')
+  assert.equal(afterClass.body.source, 'timetable')
+  assert.equal(afterClass.body.override, undefined)
+  db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ?').run(mamathaId)
+})
+
+test('class_end is rejected when no class is currently running', async () => {
+  const mamathaId = facultyIds['mamatha@gmail.com']
+  const response = await sendJson(
+    atPath('/api/faculty/availability/override', '2026-08-31T10:30:00+05:30'),
+    'POST',
+    {
+      faculty_id: mamathaId,
+      status: 'available',
+      duration: 'class_end',
+    },
+    facultyToken,
+  )
+
+  assert.equal(response.response.status, 400)
+  assert.match(response.body.error, /no class is currently running/i)
+})
+
+test('rest_of_day and minute durations use the requested Asia/Kolkata time', async () => {
+  const mamathaId = facultyIds['mamatha@gmail.com']
+  db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ?').run(mamathaId)
+  const at = '2026-08-31T09:30:00+05:30'
+
+  const minutes = await sendJson(atPath('/api/faculty/availability/override', at), 'POST', {
+    faculty_id: mamathaId,
+    status: 'unavailable',
+    duration: 90,
+  }, facultyToken)
+  assert.equal(minutes.response.status, 201)
+  assert.equal(minutes.body.ends_at, '2026-08-31T05:30:00.000Z')
+
+  const restOfDay = await sendJson(atPath('/api/faculty/availability/override', at), 'POST', {
+    faculty_id: mamathaId,
+    status: 'unavailable',
+    duration: 'rest_of_day',
+  }, facultyToken)
+  assert.equal(restOfDay.response.status, 201)
+  assert.equal(restOfDay.body.ends_at, '2026-08-31T18:29:00.000Z')
+  db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ?').run(mamathaId)
+})
+
+test('creating a second override deactivates the first', async () => {
+  const mamathaId = facultyIds['mamatha@gmail.com']
+  db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ?').run(mamathaId)
+  const path = atPath('/api/faculty/availability/override', '2026-08-31T09:30:00+05:30')
+  const first = await sendJson(path, 'POST', {
+    faculty_id: mamathaId,
+    status: 'available',
+    duration: 60,
+  }, facultyToken)
+  const second = await sendJson(path, 'POST', {
+    faculty_id: mamathaId,
+    status: 'unavailable',
+    duration: 120,
+  }, facultyToken)
+  const active = db.prepare(`
+    SELECT id FROM availability_overrides WHERE faculty_id = ? AND is_active = 1
+  `).all(mamathaId)
+
+  assert.equal(first.response.status, 201)
+  assert.equal(second.response.status, 201)
+  assert.deepEqual(active.map((entry) => entry.id), [second.body.id])
+  db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ?').run(mamathaId)
+})
+
+test('clearing an override restores timetable availability', async () => {
+  const mamathaId = facultyIds['mamatha@gmail.com']
+  db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ?').run(mamathaId)
+  const at = '2026-08-31T09:30:00+05:30'
+  const created = await sendJson(atPath('/api/faculty/availability/override', at), 'POST', {
+    faculty_id: mamathaId,
+    status: 'available',
+    duration: 'class_end',
+  }, facultyToken)
+  assert.equal(created.response.status, 201)
+
+  const cleared = await sendJson(`/api/faculty/${mamathaId}/availability/override`, 'DELETE', undefined, facultyToken)
+  const restored = await getMemberAvailability('mamatha@gmail.com', at)
+
+  assert.equal(cleared.response.status, 200)
+  assert.equal(restored.body.status, 'in_class')
+  assert.equal(restored.body.source, 'timetable')
+})
+
+test('faculty and students cannot manage another faculty member’s override', async () => {
+  const mamathaId = facultyIds['mamatha@gmail.com']
+  const geethaId = facultyIds['geethapatil@gmail.com']
+  db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ?').run(geethaId)
+  db.prepare(`
+    INSERT INTO availability_overrides (faculty_id, starts_at, ends_at, status, reason)
+    VALUES (?, '2026-08-31T03:00:00.000Z', '2026-08-31T04:00:00.000Z', 'unavailable', 'Existing')
+  `).run(geethaId)
+
+  const facultyCreate = await sendJson('/api/faculty/availability/override', 'POST', {
+    faculty_id: geethaId,
+    status: 'available',
+    duration: 60,
+  }, facultyToken)
+  const facultyClear = await sendJson(
+    `/api/faculty/${geethaId}/availability/override`,
+    'DELETE',
+    undefined,
+    facultyToken,
+  )
+  const studentCreate = await sendJson('/api/faculty/availability/override', 'POST', {
+    faculty_id: mamathaId,
+    status: 'available',
+    duration: 60,
+  })
+  const studentClear = await sendJson(
+    `/api/faculty/${geethaId}/availability/override`,
+    'DELETE',
+  )
+
+  assert.equal(facultyCreate.response.status, 403)
+  assert.equal(facultyClear.response.status, 403)
+  assert.equal(studentCreate.response.status, 403)
+  assert.equal(studentClear.response.status, 403)
+  db.prepare('UPDATE availability_overrides SET is_active = 0 WHERE faculty_id = ?').run(geethaId)
+})
+
+test('override requests require exactly one valid duration or end time', async () => {
+  const mamathaId = facultyIds['mamatha@gmail.com']
+  const base = {
+    faculty_id: mamathaId,
+    status: 'available',
+  }
+  const neither = await sendJson('/api/faculty/availability/override', 'POST', base, facultyToken)
+  const both = await sendJson('/api/faculty/availability/override', 'POST', {
+    ...base,
+    duration: 60,
+    ends_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  }, facultyToken)
+  const invalidDuration = await sendJson('/api/faculty/availability/override', 'POST', {
+    ...base,
+    duration: 4,
+  }, facultyToken)
+
+  assert.equal(neither.response.status, 400)
+  assert.equal(both.response.status, 400)
+  assert.equal(invalidDuration.response.status, 400)
 })

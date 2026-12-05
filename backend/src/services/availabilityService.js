@@ -1,4 +1,5 @@
 import db from '../config/db.js'
+import { resolveRoomLocation } from '../config/roomLocations.js'
 
 const TIME_ZONE = 'Asia/Kolkata'
 const WEEKDAY_NUMBERS = {
@@ -12,13 +13,13 @@ const WEEKDAY_NUMBERS = {
 }
 
 const getFaculty = db.prepare(`
-  SELECT id, name
+  SELECT id, name, staff_room
   FROM faculty
   WHERE id = ? AND is_active = 1
 `)
 
 const getAllFaculty = db.prepare(`
-  SELECT id, name
+  SELECT id, name, staff_room
   FROM faculty
   WHERE is_active = 1
   ORDER BY name COLLATE NOCASE
@@ -32,10 +33,11 @@ const getTimetable = db.prepare(`
 `)
 
 const getActiveOverride = db.prepare(`
-  SELECT status, reason, ends_at
-  FROM availability_overrides
-  WHERE faculty_id = ? AND is_active = 1 AND starts_at <= ? AND ends_at > ?
-  ORDER BY starts_at DESC
+  SELECT ao.id, ao.status, ao.reason, ao.ends_at, u.name AS created_by_name
+  FROM availability_overrides ao
+  LEFT JOIN users u ON u.id = ao.created_by
+  WHERE ao.faculty_id = ? AND ao.is_active = 1 AND ao.starts_at <= ? AND ao.ends_at > ?
+  ORDER BY ao.starts_at DESC
   LIMIT 1
 `)
 
@@ -95,7 +97,7 @@ function getNextClass(entries, current) {
 }
 
 function makeResult(faculty, status, reason, nextClass, details = {}) {
-  return {
+  const result = {
     faculty_id: faculty.id,
     name: faculty.name,
     status,
@@ -104,8 +106,21 @@ function makeResult(faculty, status, reason, nextClass, details = {}) {
     subject: null,
     room: null,
     nextClass,
+    source: 'timetable',
     ...details,
   }
+  const destinationRoom = status === 'in_class' ? result.room : faculty.staff_room
+  result.destination = destinationRoom
+    ? {
+        kind: status === 'in_class' ? 'class' : 'staff_room',
+        label: status === 'in_class'
+          ? `${result.subject || 'Class'} in ${destinationRoom}`
+          : destinationRoom,
+        room: destinationRoom,
+        locationId: resolveRoomLocation(destinationRoom),
+      }
+    : null
+  return result
 }
 
 function evaluateFaculty(faculty, now) {
@@ -123,7 +138,17 @@ function evaluateFaculty(faculty, now) {
       override.status,
       override.reason || 'Availability override',
       nextClass,
-      { until: override.ends_at },
+      {
+        until: override.ends_at,
+        source: 'override',
+        override: {
+          id: override.id,
+          status: override.status,
+          reason: override.reason,
+          ends_at: override.ends_at,
+          created_by_name: override.created_by_name,
+        },
+      },
     )
   }
 
@@ -162,6 +187,8 @@ export function getFacultyAvailability(facultyId, now = new Date()) {
       status: 'unknown',
       reason: 'Faculty member not found',
       nextClass: null,
+      destination: null,
+      source: 'timetable',
     }
   }
   return evaluateFaculty(faculty, now)
@@ -169,4 +196,22 @@ export function getFacultyAvailability(facultyId, now = new Date()) {
 
 export function getAllFacultyAvailability(now = new Date()) {
   return getAllFaculty.all().map((faculty) => evaluateFaculty(faculty, now))
+}
+
+export function getRunningClassEnd(facultyId, now) {
+  const current = getZonedParts(now)
+  const activeClass = getTimetable.all(facultyId).find((entry) =>
+    entry.day_of_week === current.dayOfWeek &&
+    entry.start_time <= current.time &&
+    entry.end_time > current.time,
+  )
+
+  return activeClass
+    ? new Date(`${current.date}T${activeClass.end_time}:00+05:30`)
+    : null
+}
+
+export function getEndOfLocalDay(now) {
+  const { date } = getZonedParts(now)
+  return new Date(`${date}T23:59:00+05:30`)
 }
