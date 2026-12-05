@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import process from 'node:process'
 import { after, before, test } from 'node:test'
-import app from '../src/app.js'
+
+const temporaryDirectory = mkdtempSync(join(tmpdir(), 'campus-health-'))
+process.env.DB_PATH = join(temporaryDirectory, 'health-test.db')
+
+const [{ default: app }, { default: db }] = await Promise.all([
+  import('../src/app.js'),
+  import('../src/config/db.js'),
+])
 
 let server
 let baseUrl
@@ -16,6 +27,8 @@ before(async () => {
 after(async () => {
   server.close()
   await once(server, 'close')
+  db.close()
+  rmSync(temporaryDirectory, { recursive: true, force: true })
 })
 
 test('GET /api/health returns 200', async () => {

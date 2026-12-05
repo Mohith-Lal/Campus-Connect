@@ -23,7 +23,7 @@ import {
   useMap,
 } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import campusLocations, { searchCampusLocations } from './data/campusLocations.js'
+import { getJson } from './api/client.js'
 import campusConnections from './data/campusConnections.js'
 import { getStudentWalkingPaths } from './data/walkingPaths.js'
 import { buildWalkingGraph } from './data/walkingGraph.js'
@@ -65,6 +65,22 @@ const categories = [
 ]
 
 const campusCenter = [13.1339, 77.56802]
+
+function filterCampusLocations(locations, searchTerm, category) {
+  return locations.filter((location) => {
+    const matchesCategory = !category || location.category === category
+    const searchableFields = [
+      location.name,
+      location.category,
+      location.description,
+      ...(location.facilities ?? []),
+    ]
+    const matchesSearch =
+      !searchTerm || searchableFields.some((field) => field.toLowerCase().includes(searchTerm))
+
+    return matchesCategory && matchesSearch
+  })
+}
 
 function FitLocationBounds({ locations }) {
   const map = useMap()
@@ -240,6 +256,10 @@ function CampusLocationMarker({ location, selected }) {
 }
 
 function CampusMap() {
+  const [campusLocations, setCampusLocations] = useState([])
+  const [locationsLoading, setLocationsLoading] = useState(true)
+  const [locationsError, setLocationsError] = useState(false)
+  const [locationsRetry, setLocationsRetry] = useState(0)
   const [searchTerm, setSearchTerm] = useState('')
   const [activeCategory, setActiveCategory] = useState(null)
   const [isSearchFocused, setIsSearchFocused] = useState(false)
@@ -300,16 +320,16 @@ function CampusMap() {
   }
   const graph = useMemo(
     () => (walkingPaths ? buildWalkingGraph(walkingPaths, campusLocations) : null),
-    [walkingPaths],
+    [campusLocations, walkingPaths],
   )
   const routeLocations = useMemo(
     () => (graph ? campusLocations.filter((location) => graph.resolveLocationNode(location.id)) : []),
-    [graph],
+    [campusLocations, graph],
   )
   const normalizedSearch = searchTerm.trim().toLowerCase()
   const matchingLocations = useMemo(
-    () => searchCampusLocations(normalizedSearch, activeCategory),
-    [activeCategory, normalizedSearch],
+    () => filterCampusLocations(campusLocations, normalizedSearch, activeCategory),
+    [activeCategory, campusLocations, normalizedSearch],
   )
   const mappableLocations = useMemo(
     () =>
@@ -326,6 +346,31 @@ function CampusMap() {
     () => generateNavigationInstructions(routeResult),
     [routeResult],
   )
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+
+    getJson('/locations', { signal: controller.signal })
+      .then((data) => {
+        if (!Array.isArray(data)) {
+          throw new Error('Campus locations response is not a list')
+        }
+        if (active) setCampusLocations(data)
+      })
+      .catch((error) => {
+        if (!active || error.name === 'AbortError') return
+        setLocationsError(true)
+      })
+      .finally(() => {
+        if (active) setLocationsLoading(false)
+      })
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [locationsRetry])
 
   useEffect(() => {
     latestRouteRef.current = routeResult
@@ -765,6 +810,28 @@ function CampusMap() {
           Explore the area around BMS Institute of Technology and Management.
         </p>
       </div>
+
+      {locationsLoading && (
+        <p className="mb-4 text-xs text-slate-500" role="status">
+          Loading campus locations...
+        </p>
+      )}
+      {locationsError && (
+        <div className="mb-4 flex items-center gap-3 text-xs text-rose-700" role="alert">
+          <span>Campus locations could not be loaded.</span>
+          <button
+            className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 font-semibold hover:bg-rose-50"
+            onClick={() => {
+              setLocationsError(false)
+              setLocationsLoading(true)
+              setLocationsRetry((attempt) => attempt + 1)
+            }}
+            type="button"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="relative z-[1001] w-full lg:max-w-md" ref={searchContainerRef}>
