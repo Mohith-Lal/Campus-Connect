@@ -332,6 +332,7 @@ test('availability destinations resolve mapped classes and retain unmapped room 
     locationId: null,
   })
   assert.equal(resolveRoomLocation('  bSn-cR-101  '), 'b-s-narayan-block')
+  assert.equal(resolveRoomLocation('Unknown Room'), null)
 
   const allFaculty = getAllFacultyAvailability(mondayAt0930)
   assert.deepEqual(
