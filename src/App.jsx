@@ -12,6 +12,7 @@ import {
   Compass,
   GraduationCap,
   LayoutDashboard,
+  LogOut,
   MapPin,
   Menu,
   Megaphone,
@@ -21,6 +22,8 @@ import {
   X,
 } from 'lucide-react'
 import CampusMap from './CampusMap.jsx'
+import Login from './pages/Login.jsx'
+import { useAuth } from './auth/useAuth.js'
 
 const navigation = [
   { label: 'Dashboard', icon: LayoutDashboard },
@@ -115,7 +118,7 @@ const quickLinks = [
   },
 ]
 
-function Sidebar({ activePage, onNavigate, isOpen, onClose }) {
+function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout }) {
   return (
     <>
       {isOpen && (
@@ -209,19 +212,29 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose }) {
         </div>
 
         <div className="mt-auto border-t border-slate-100 p-4">
-          <button className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-slate-50">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-700 ring-2 ring-white">
-              JD
+          <div className="flex items-center gap-2 rounded-xl p-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700 ring-2 ring-white">
+              {user.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[12px] font-semibold text-slate-800">
-                Jordan Davis
+                {user.name}
               </span>
-              <span className="mt-0.5 block truncate text-[11px] text-slate-400">
-                Computer Science · Year 2
+              <span className="block truncate text-[10px] text-slate-400">
+                {user.email}
               </span>
             </span>
-            <ChevronDown size={15} className="text-slate-400" />
+            <span className="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold capitalize text-slate-500">
+              {user.role}
+            </span>
+          </div>
+          <button
+            className="mt-2 inline-flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"
+            onClick={onLogout}
+            type="button"
+          >
+            <LogOut size={15} />
+            Log out
           </button>
         </div>
       </aside>
@@ -316,7 +329,7 @@ function AnnouncementRow({ announcement }) {
   )
 }
 
-function Dashboard({ searchTerm, onNavigate }) {
+function Dashboard({ searchTerm, onNavigate, user }) {
   const normalizedSearch = searchTerm.trim().toLowerCase()
   const visibleLinks = quickLinks.filter((link) =>
     `${link.label} ${link.detail}`.toLowerCase().includes(normalizedSearch),
@@ -337,7 +350,7 @@ function Dashboard({ searchTerm, onNavigate }) {
               Monday, October 21, 2024
             </p>
             <h1 className="text-[27px] font-bold tracking-[-0.04em] text-slate-900 sm:text-[30px]">
-              Welcome to Campus Connect
+              Welcome, {user.name.split(/\s+/)[0]}
             </h1>
             <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-slate-500">
               Your campus, connected. Explore everything happening around you.
@@ -585,6 +598,7 @@ function PlaceholderPage({ page }) {
 }
 
 function App() {
+  const { user, loading, logout } = useAuth()
   const [activePage, setActivePage] = useState('Dashboard')
   const [searchTerm, setSearchTerm] = useState('')
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
@@ -595,6 +609,15 @@ function App() {
     setIsSidebarOpen(false)
   }
 
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f7f9fc] text-sm text-slate-500" role="status">
+        Checking your session...
+      </main>
+    )
+  }
+  if (!user) return <Login />
+
   return (
     <div className="min-h-screen bg-[#f7f9fc] text-slate-900">
       <Sidebar
@@ -602,6 +625,8 @@ function App() {
         onNavigate={navigateTo}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
+        user={user}
+        onLogout={logout}
       />
 
       <main className="min-h-screen lg:pl-[260px]">
@@ -641,7 +666,7 @@ function App() {
 
         <div className="mx-auto max-w-[1440px] px-4 py-7 sm:px-7 sm:py-9 lg:px-10">
           {activePage === 'Dashboard' ? (
-            <Dashboard searchTerm={searchTerm} onNavigate={navigateTo} />
+            <Dashboard searchTerm={searchTerm} onNavigate={navigateTo} user={user} />
           ) : activePage === 'Campus Map' ? (
             <CampusMap />
           ) : (

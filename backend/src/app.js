@@ -3,7 +3,11 @@ import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
 import './config/db.js'
+import { getJwtSecret } from './config/auth.js'
+import authRouter from './routes/auth.js'
 import locationsRouter from './routes/locations.js'
+
+getJwtSecret()
 
 const app = express()
 const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173'
@@ -16,6 +20,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' })
 })
 
+app.use('/api/auth', authRouter)
 app.use('/api/locations', locationsRouter)
 
 app.use((req, res) => {

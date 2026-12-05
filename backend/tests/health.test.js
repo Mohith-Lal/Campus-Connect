@@ -8,6 +8,8 @@ import { after, before, test } from 'node:test'
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), 'campus-health-'))
 process.env.DB_PATH = join(temporaryDirectory, 'health-test.db')
+process.env.NODE_ENV = 'test'
+process.env.JWT_SECRET = 'campus-connect-test-jwt-secret'
 
 const [{ default: app }, { default: db }] = await Promise.all([
   import('../src/app.js'),
