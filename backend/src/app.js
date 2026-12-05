@@ -10,6 +10,8 @@ import locationsRouter from './routes/locations.js'
 import timetableRouter from './routes/timetable.js'
 import announcementsRouter from './routes/announcements.js'
 import eventsRouter from './routes/events.js'
+import conversationsRouter from './routes/conversations.js'
+import messagesRouter from './routes/messages.js'
 
 getJwtSecret()
 
@@ -30,6 +32,8 @@ app.use('/api/timetable', timetableRouter)
 app.use('/api/locations', locationsRouter)
 app.use('/api/announcements', announcementsRouter)
 app.use('/api/events', eventsRouter)
+app.use('/api/conversations', conversationsRouter)
+app.use('/api/messages', messagesRouter)
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Not found' })

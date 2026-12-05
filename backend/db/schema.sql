@@ -33,6 +33,33 @@ CREATE TABLE IF NOT EXISTS faculty (
   is_active INTEGER NOT NULL DEFAULT 1
 );
 
+CREATE TABLE IF NOT EXISTS conversations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  student_id INTEGER NOT NULL REFERENCES users(id),
+  faculty_user_id INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_message_at TEXT NULL,
+  UNIQUE (student_id, faculty_user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_conversations_student
+  ON conversations(student_id);
+
+CREATE INDEX IF NOT EXISTS idx_conversations_faculty_user
+  ON conversations(faculty_user_id);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id INTEGER NOT NULL REFERENCES conversations(id),
+  sender_id INTEGER NOT NULL REFERENCES users(id),
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  read_at TEXT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_messages_conversation_created
+  ON messages(conversation_id, created_at);
+
 CREATE TABLE IF NOT EXISTS timetable_entries (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   faculty_id INTEGER NOT NULL REFERENCES faculty(id),
