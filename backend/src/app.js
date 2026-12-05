@@ -12,6 +12,7 @@ import announcementsRouter from './routes/announcements.js'
 import eventsRouter from './routes/events.js'
 import conversationsRouter from './routes/conversations.js'
 import messagesRouter from './routes/messages.js'
+import aiRouter from './routes/ai.js'
 
 getJwtSecret()
 
@@ -34,6 +35,7 @@ app.use('/api/announcements', announcementsRouter)
 app.use('/api/events', eventsRouter)
 app.use('/api/conversations', conversationsRouter)
 app.use('/api/messages', messagesRouter)
+app.use('/api/ai', aiRouter)
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Not found' })
