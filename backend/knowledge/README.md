@@ -1,0 +1,1 @@
+One topic per file. Keep entries short, use a Tags line, include only public and verified information, and never include private data or bank details. The server loads these files on startup, so restart the backend after editing them.

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { apiRequest } from "../api/client.js";
 import { useAuth } from "../auth/useAuth.js";
+import { inputToIso } from "../utils/assistantChat.js";
 
 const WEEKDAYS = [
   "Monday",
@@ -120,10 +121,6 @@ function StatusBadge({ availability, loading, failed }) {
       )}
     </span>
   );
-}
-
-function inputToIso(value) {
-  return value ? `${value}:00+05:30` : "";
 }
 
 function FacultyAvatar({ member, status, large = false }) {
@@ -885,7 +882,7 @@ function FacultyDetail({
   );
 }
 
-function Faculty({ onNavigate, onOpenMessages }) {
+function Faculty({ onNavigate, onOpenMessages, simulatedAt, setSimulatedAt }) {
   const { user } = useAuth();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -898,8 +895,6 @@ function Faculty({ onNavigate, onOpenMessages }) {
   const [availabilityById, setAvailabilityById] = useState({});
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const [availabilityFailed, setAvailabilityFailed] = useState(false);
-  const [simulatedAt, setSimulatedAt] = useState("");
-
   const availabilityQuery =
     import.meta.env.DEV && simulatedAt
       ? `?at=${encodeURIComponent(inputToIso(simulatedAt))}`

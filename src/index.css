@@ -14,6 +14,7 @@
   --brand: #6d4aff;
   --brand-text: #5b35e8;
   --brand-fill: #6d4aff;
+  --brand-on-fill: #ffffff;
   --brand-hover: #5735e8;
   --cyan: #087b91;
   --status-available: #05603a;
@@ -39,6 +40,7 @@
   --brand: #7c5cff;
   --brand-text: #aa99ff;
   --brand-fill: #6d4aff;
+  --brand-on-fill: #ffffff;
   --brand-hover: #5735e8;
   --cyan: #22d3ee;
   --status-available: #34d399;
@@ -63,6 +65,7 @@
   --color-brand: var(--brand-text);
   --color-brand-accent: var(--brand);
   --color-brand-fill: var(--brand-fill);
+  --color-brand-on-fill: var(--brand-on-fill);
   --color-brand-hover: var(--brand-hover);
   --color-cyan: var(--cyan);
   --color-status-available: var(--status-available);

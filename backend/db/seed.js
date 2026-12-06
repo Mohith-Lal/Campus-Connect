@@ -6,6 +6,7 @@ import campusLocations from '../../src/data/campusLocations.js'
 import db from '../src/config/db.js'
 import { seedTimetable, timetableSeedEntries } from './timetableSeed.js'
 import { seedSampleContent, sampleAnnouncementCount, sampleEventCount } from './announcementsSeed.js'
+import { seedAcademicCalendarHolidays } from './academicCalendarSeed.js'
 
 // Faculty accounts: add or update demo faculty accounts here.
 export const facultyAccounts = [
@@ -243,6 +244,7 @@ export async function seedAllData() {
   seedCampusLocations()
   await seedDemoUsers()
   seedFacultyProfiles()
+  seedAcademicCalendarHolidays()
   seedTimetable()
   seedSampleContent()
 }

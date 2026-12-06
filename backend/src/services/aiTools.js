@@ -1,6 +1,16 @@
 import { z } from 'zod'
 import db from '../config/db.js'
 import { getAllFacultyAvailability, getFacultyAvailability } from './availabilityService.js'
+import { searchKnowledge } from './knowledgeService.js'
+import { getAcademicCalendar } from './calendarService.js'
+
+function isValidCalendarDate(value) {
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.toISOString().slice(0, 10) === value
+}
+
+const calendarDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isValidCalendarDate)
 
 const schemas = {
   searchFaculty: z.object({ query: z.string().trim().min(1).max(100) }).strict(),
@@ -15,6 +25,14 @@ const schemas = {
     category: z.enum(['academic', 'exam', 'assignment', 'class_update', 'event', 'general']).optional(),
     limit: z.number().int().min(1).max(10).optional().default(5),
   }).strict(),
+  searchCollegeInfo: z.object({ query: z.string().trim().min(2).max(200) }).strict(),
+  getAcademicCalendar: z.object({
+    query: z.string().trim().max(200).optional().default(''),
+    from: calendarDateSchema.optional(),
+    to: calendarDateSchema.optional(),
+    upcomingOnly: z.boolean().optional().default(false),
+    limit: z.number().int().min(1).max(20).optional().default(8),
+  }).strict().refine((value) => !value.from || !value.to || value.from <= value.to),
 }
 
 const definitions = [
@@ -30,6 +48,14 @@ const definitions = [
     category: { type: 'string', enum: ['academic', 'exam', 'assignment', 'class_update', 'event', 'general'] },
     limit: { type: 'integer', minimum: 1, maximum: 10 },
   }, []],
+  ['searchCollegeInfo', 'Search the verified college knowledge base for policies, places, class subjects, faculty, library, and hostel information.', { query: { type: 'string', minLength: 2, maxLength: 200 } }, ['query']],
+  ['getAcademicCalendar', 'Search dated academic calendar events. Use for dates, deadlines, exams, holidays, reviews, and upcoming work.', {
+    query: { type: 'string' },
+    from: { type: 'string', format: 'date' },
+    to: { type: 'string', format: 'date' },
+    upcomingOnly: { type: 'boolean' },
+    limit: { type: 'integer', minimum: 1, maximum: 20 },
+  }, []],
 ]
 
 export const aiToolDefinitions = definitions.map(([name, description, properties, required]) => ({
@@ -43,7 +69,7 @@ export const aiToolDefinitions = definitions.map(([name, description, properties
 
 function bounded(value, depth = 0) {
   if (typeof value === 'string') return value.slice(0, 500)
-  if (Array.isArray(value)) return value.slice(0, 15).map((entry) => bounded(entry, depth + 1))
+  if (Array.isArray(value)) return value.slice(0, 20).map((entry) => bounded(entry, depth + 1))
   if (value && typeof value === 'object' && depth < 4) {
     return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, bounded(entry, depth + 1)]))
   }
@@ -160,6 +186,18 @@ export async function executeAiTool(name, rawArguments, { now = new Date() } = {
       `).all(...values)
       return bounded(rows.map((row) => ({ ...row, is_pinned: Boolean(row.is_pinned) })))
     }
+    case 'searchCollegeInfo': {
+      const results = searchKnowledge(args.query).map((result) => ({
+        ...result,
+        text: result.text.slice(0, 1200),
+        ...(result.text.trimStart().startsWith('SAMPLE') ? { sample: true } : {}),
+      }))
+      return results.length > 0
+        ? { results }
+        : { results: [], note: 'No matching information found' }
+    }
+    case 'getAcademicCalendar':
+      return bounded(getAcademicCalendar({ ...args, now }))
     default: return { error: 'Unknown tool' }
   }
 }

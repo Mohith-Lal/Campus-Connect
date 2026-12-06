@@ -19,6 +19,7 @@ import {
   Settings,
   Moon,
   Sun,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import Login from "./pages/Login.jsx";
 import Announcements from "./pages/Announcements.jsx";
 import Events from "./pages/Events.jsx";
 import Messages from "./pages/Messages.jsx";
+import Assistant from "./pages/Assistant.jsx";
 import { useAuth } from "./auth/useAuth.js";
 import { useTheme } from "./theme/useTheme.js";
 import { apiRequest } from "./api/client.js";
@@ -38,6 +40,7 @@ const navigation = [
   { label: "Campus Map", icon: MapPin },
   { label: "Faculty", icon: Users },
   { label: "Messages", icon: MessageSquare },
+  { label: "Assistant", icon: Sparkles },
   { label: "Events", icon: CalendarDays },
   { label: "Announcements", icon: Megaphone },
 ];
@@ -580,6 +583,7 @@ function App() {
   const [mapNavigationBanner, setMapNavigationBanner] = useState(null);
   const [pendingMessageConversationId, setPendingMessageConversationId] = useState(null);
   const [unreadMessageCount, setUnreadMessageCount] = useState(0);
+  const [simulatedAt, setSimulatedAt] = useState("");
   const userId = user?.id;
   const userRole = user?.role;
 
@@ -644,6 +648,7 @@ function App() {
 
   const handleLogout = () => {
     setUnreadMessageCount(0);
+    setSimulatedAt("");
     logout();
   };
 
@@ -724,7 +729,11 @@ function App() {
             <Faculty
               onNavigate={navigateToFacultyLocation}
               onOpenMessages={openFacultyConversation}
+              simulatedAt={simulatedAt}
+              setSimulatedAt={setSimulatedAt}
             />
+          ) : activePage === "Assistant" ? (
+            <Assistant simulatedAt={simulatedAt} />
           ) : activePage === "Messages" ? (
             <Messages
               initialConversationId={pendingMessageConversationId}
@@ -739,12 +748,12 @@ function App() {
           ) : (
             <PlaceholderPage page={activePage} />
           )}
-          <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 py-5 text-[10px] text-faint">
+          {activePage !== "Assistant" && <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 py-5 text-[10px] text-faint">
             <span>© 2024 Campus Connect</span>
             <span className="inline-flex items-center gap-1.5">
               Made for your campus <span className="text-brand">●</span>
             </span>
-          </footer>
+          </footer>}
         </div>
       </main>
     </div>
