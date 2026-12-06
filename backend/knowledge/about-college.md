@@ -1,5 +1,6 @@
 # About the college
 Tags: college, bmsit, bms, institute, location, address, departments, cse, sections, branches
+Audience: public
 
 ## College
 The college is BMS Institute of Technology and Management (BMSIT&M). It is located in Avalahalli, towards Doddaballapura Road, Bengaluru (Avalahalli, Yelahanka, Bengaluru 560119).

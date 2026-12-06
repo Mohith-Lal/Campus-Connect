@@ -16,12 +16,13 @@ import {
 
 const locationsRouter = Router()
 
-locationsRouter.use(requireAuth)
 locationsRouter.get('/', listLocations)
 locationsRouter.get('/categories', listLocationCategories)
+locationsRouter.get('/:id', getLocation)
+
+locationsRouter.use(requireAuth)
 locationsRouter.post('/', requireRole('admin'), validateBody(createLocationSchema), createLocation)
 locationsRouter.put('/:id', requireRole('admin'), validateBody(updateLocationSchema), updateLocation)
 locationsRouter.delete('/:id', requireRole('admin'), deleteLocation)
-locationsRouter.get('/:id', getLocation)
 
 export default locationsRouter

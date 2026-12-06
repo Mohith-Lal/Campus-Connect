@@ -1,5 +1,6 @@
 # Hostel rules and FAQs
 Tags: hostel, rules, timings, log-in time, curfew, mess, breakfast, lunch, dinner, menu, sick, medical, visitors, parents, parking, tv, laundry, housekeeping, leave, penalty, absent, security, theft, sports, water, hot water
+Audience: public
 
 ## Reporting and vacating
 A resident can report to the residence twenty-four hours before the commencement of the course.

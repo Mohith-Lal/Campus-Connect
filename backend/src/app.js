@@ -13,6 +13,10 @@ import eventsRouter from './routes/events.js'
 import conversationsRouter from './routes/conversations.js'
 import messagesRouter from './routes/messages.js'
 import aiRouter from './routes/ai.js'
+import publicEventsRouter from './routes/publicEvents.js'
+import { postPublicChat } from './controllers/publicAiController.js'
+import { validateBody } from './middleware/validateBody.js'
+import { publicAiChatSchema } from './validators/aiSchemas.js'
 
 getJwtSecret()
 
@@ -22,12 +26,15 @@ const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173'
 app.use(helmet())
 app.use(cors({ origin: clientOrigin }))
 app.use(express.json())
+app.set('trust proxy', process.env.TRUST_PROXY === 'true')
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' })
 })
 
 app.use('/api/auth', authRouter)
+app.use('/api/public', publicEventsRouter)
+app.post('/api/ai/public-chat', validateBody(publicAiChatSchema), postPublicChat)
 app.use('/api/faculty', facultyRouter)
 app.use('/api/timetable', timetableRouter)
 app.use('/api/locations', locationsRouter)

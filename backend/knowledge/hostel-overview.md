@@ -1,18 +1,18 @@
 # Hostel overview
 Tags: hostel, accommodation, fees, room, rooms, contact, email, phone, capacity, facilities, location, football ground, boys hostel, girls hostel
+Audience: public
 
 ## Location and contact
 The boys' hostel is located near the football ground.
 Hostel email: hostel@bmsit.in
 Hostel queries: 9741590336
-For fee payment and bank details, contact the hostel office.
+For fee payment, contact the hostel office.
 
 ## Hostel fees for AY 2026-27
 The fees are common for all quotas, including PMSSS. Total fees for AY 2026-27:
 Normal rooms: Rs. 1,61,200
 Special rooms (attached bathroom): Rs. 1,90,600
 ICD/PIO (C block): Rs. 2,01,000
-Hostel fees and mess fees are paid into separate accounts of the Principal, BMSIT, at Indian Bank, Avalahalli branch.
 
 ## Accommodation capacity
 Accommodation capacity is 502 boys and 120 girls in different hostels.

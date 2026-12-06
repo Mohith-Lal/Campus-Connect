@@ -126,6 +126,7 @@ CREATE TABLE IF NOT EXISTS events (
   category TEXT NOT NULL CHECK (category IN ('workshop', 'academic', 'cultural', 'sports', 'other')),
   organizer TEXT NULL,
   registration_url TEXT NULL,
+  is_public INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'cancelled')),
   created_by INTEGER NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,

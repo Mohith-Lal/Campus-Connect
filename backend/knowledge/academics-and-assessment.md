@@ -1,5 +1,6 @@
 # Academics and assessment
 Tags: attendance, 85, ia, internal assessment, cca, marks, see, semester end exam, evaluation, marks calculation, lab marks, grading, cie
+Audience: public
 
 ## Attendance
 Everybody has to maintain an attendance of 85%.

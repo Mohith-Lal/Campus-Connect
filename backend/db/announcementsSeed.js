@@ -54,6 +54,7 @@ const sampleEventDefinitions = [
     durationHours: 2,
     registration_url: 'https://example.com/workshop',
     linkLocation: true,
+    is_public: true,
   },
   {
     seed_key: 'sample-event-academic-talk',
@@ -128,10 +129,10 @@ const upsertAnnouncement = db.prepare(`
 const upsertEvent = db.prepare(`
   INSERT INTO events (
     title, description, venue, location_id, starts_at, ends_at, category,
-    organizer, registration_url, created_by, seed_key
+    organizer, registration_url, is_public, created_by, seed_key
   ) VALUES (
     @title, @description, @venue, @location_id, @starts_at, @ends_at, @category,
-    @organizer, @registration_url, @created_by, @seed_key
+    @organizer, @registration_url, @is_public, @created_by, @seed_key
   )
   ON CONFLICT(seed_key) DO UPDATE SET
     title = excluded.title,
@@ -143,6 +144,7 @@ const upsertEvent = db.prepare(`
     category = excluded.category,
     organizer = excluded.organizer,
     registration_url = excluded.registration_url,
+    is_public = excluded.is_public,
     status = 'scheduled',
     is_active = 1,
     updated_at = CURRENT_TIMESTAMP
@@ -173,6 +175,7 @@ export function seedSampleContent() {
         category: definition.category,
         organizer: definition.organizer,
         registration_url: definition.registration_url ?? null,
+        is_public: definition.is_public ? 1 : 0,
         created_by: admin.id,
       })
     }

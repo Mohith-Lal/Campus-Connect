@@ -105,8 +105,8 @@ export function createEvent(req, res, next) {
     const result = db.prepare(`
       INSERT INTO events (
         title, description, venue, location_id, starts_at, ends_at, category,
-        organizer, registration_url, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        organizer, registration_url, is_public, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       event.title,
       event.description ?? null,
@@ -117,6 +117,7 @@ export function createEvent(req, res, next) {
       event.category,
       event.organizer ?? null,
       event.registration_url ?? null,
+      event.is_public ? 1 : 0,
       req.user.id,
     )
     const row = db.prepare(`${eventSelect} WHERE e.id = ?`).get(req.user.id, result.lastInsertRowid)
@@ -161,9 +162,9 @@ export function updateEvent(req, res, next) {
   const columns = {
     title: 'title', description: 'description', venue: 'venue', location_id: 'location_id',
     starts_at: 'starts_at', ends_at: 'ends_at', category: 'category', organizer: 'organizer',
-    registration_url: 'registration_url', status: 'status',
+    registration_url: 'registration_url', is_public: 'is_public', status: 'status',
   }
-  const entries = Object.entries(event)
+  const entries = Object.entries(event).map(([key, value]) => [key, key === 'is_public' ? Number(value) : value])
   const assignments = entries.map(([key]) => `${columns[key]} = ?`)
   const values = entries.map(([, value]) => value)
   assignments.push('updated_at = CURRENT_TIMESTAMP')

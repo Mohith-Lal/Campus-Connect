@@ -1,5 +1,6 @@
 # Placements
 Tags: placement, placements, placed, package, highest package, salary, lpa, offers, job offers, companies, recruiters, campus placement, batch, percentage, graduates placed, cse, aiml, ece, eee, ise, civil, mechanical, mba, mca, mtech, branch wise
+Audience: public
 
 ## Placement summary by batch
 2026 batch: 894 job offers, 659 students placed, highest salary 46.8 LPA, 70.51% of graduates placed, 200+ companies participated.

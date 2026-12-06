@@ -35,6 +35,7 @@ const eventFields = {
   category: z.enum(eventCategories),
   organizer: nullableText(120),
   registration_url: registrationUrl,
+  is_public: z.boolean().optional(),
 }
 
 export const eventQuerySchema = z.object({
@@ -58,3 +59,7 @@ export const eventUpdateSchema = z.object({
     message: 'ends_at must be after starts_at',
     path: ['ends_at'],
   })
+
+export const publicEventQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(20).optional().default(10),
+}).strict()

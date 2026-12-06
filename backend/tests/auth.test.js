@@ -84,7 +84,7 @@ test('wrong passwords and unknown emails return the same generic error', async (
   assert.deepEqual(wrongPassword.body, { error: 'Invalid email or password' })
 })
 
-test('protected endpoints reject missing and invalid tokens', async () => {
+test('protected endpoints reject missing tokens while public location reads remain accessible', async () => {
   const missingResponse = await fetch(`${baseUrl}/api/auth/me`)
   const missingBody = await readJson(missingResponse)
   const invalidResponse = await fetch(`${baseUrl}/api/locations`, {
@@ -93,9 +93,9 @@ test('protected endpoints reject missing and invalid tokens', async () => {
   const invalidBody = await readJson(invalidResponse)
 
   assert.equal(missingResponse.status, 401)
-  assert.equal(invalidResponse.status, 401)
+  assert.equal(invalidResponse.status, 200)
   assert.ok(missingBody.error)
-  assert.ok(invalidBody.error)
+  assert.ok(Array.isArray(invalidBody))
 })
 
 test('students cannot create locations', async () => {

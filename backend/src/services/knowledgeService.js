@@ -34,14 +34,16 @@ function parseMarkdown(content, source) {
   const title = lines.find((line) => line.startsWith('# '))?.slice(2).trim() || source
   const tagsLine = lines.find((line) => /^Tags:\s*/i.test(line)) || ''
   const tags = tagsLine.trim()
+  const audienceLine = lines.find((line) => /^Audience:\s*/i.test(line)) || ''
+  const audience = /^Audience:\s*public\s*$/i.test(audienceLine.trim()) ? 'public' : 'private'
   const body = lines
-    .filter((line) => !line.startsWith('# ') && !/^Tags:\s*/i.test(line))
+    .filter((line) => !line.startsWith('# ') && !/^Tags:\s*/i.test(line) && !/^Audience:\s*/i.test(line))
     .join('\n')
     .trim()
   const headings = [...body.matchAll(/^##\s+(.+)\s*$/gm)]
 
   if (headings.length === 0) {
-    return [{ source: title, title, heading: '', tags, text: body }]
+    return [{ source: title, title, heading: '', tags, audience, text: body }]
   }
 
   return headings.map((match, index) => {
@@ -52,6 +54,7 @@ function parseMarkdown(content, source) {
       title,
       heading: match[1].trim(),
       tags,
+      audience,
       text: body.slice(start, end).trim(),
     }
   })
@@ -83,11 +86,12 @@ export function createKnowledgeService(directory = defaultDirectory, logger = co
   const chunks = loadChunks(directory, logger)
   return {
     chunks,
-    searchKnowledge(query, limit = 3) {
+    searchKnowledge(query, limit = 3, { audience = 'all' } = {}) {
       const tokens = tokenize(String(query || ''))
       if (tokens.length === 0) return []
       const minimumScore = 2.5
       return chunks
+        .filter((chunk) => audience !== 'public' || chunk.audience === 'public')
         .map((chunk) => {
           let score = 0
           for (const token of tokens) {
@@ -114,8 +118,8 @@ export function createKnowledgeService(directory = defaultDirectory, logger = co
 
 const knowledgeService = createKnowledgeService()
 
-export function searchKnowledge(query, limit = 3) {
-  return knowledgeService.searchKnowledge(query, limit)
+export function searchKnowledge(query, limit = 3, options = {}) {
+  return knowledgeService.searchKnowledge(query, limit, options)
 }
 
 export const loadedKnowledgeChunks = knowledgeService.chunks.length

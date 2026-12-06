@@ -15,5 +15,9 @@ mkdirSync(dirname(resolvedDatabasePath), { recursive: true })
 const db = new Database(resolvedDatabasePath)
 db.pragma('foreign_keys = ON')
 db.exec(readFileSync(schemaPath, 'utf8'))
+const eventColumns = db.pragma('table_info(events)')
+if (!eventColumns.some(({ name }) => name === 'is_public')) {
+  db.exec('ALTER TABLE events ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0')
+}
 
 export default db
