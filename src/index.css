@@ -1,11 +1,117 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  font-family:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+  color-scheme: light;
+  --app: #f8f9fd;
+  --surface: #ffffff;
+  --elevated: #f1f3fa;
+  --line: #e2e6f0;
+  --primary: #0f172a;
+  --muted: #475569;
+  --faint: #5b6475;
+  --brand: #6d4aff;
+  --brand-text: #5b35e8;
+  --brand-fill: #6d4aff;
+  --brand-on-fill: #ffffff;
+  --brand-hover: #5735e8;
+  --cyan: #087b91;
+  --status-available: #05603a;
+  --status-class: #8a2f0a;
+  --status-unavailable: #be123c;
+  --status-holiday: #1d4ed8;
+  --status-muted: #64748b;
+  --status-ok: #087c55;
+  --status-warn: #854d0e;
+  --overlay: rgba(15, 23, 42, 0.38);
+  --shadow-card: 0 8px 24px rgba(36, 45, 76, 0.07);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --app: #0b1020;
+  --surface: #121a30;
+  --elevated: #1a2340;
+  --line: rgba(255, 255, 255, 0.12);
+  --primary: #e8ecf8;
+  --muted: #aab5d0;
+  --faint: #94a0c0;
+  --brand: #7c5cff;
+  --brand-text: #aa99ff;
+  --brand-fill: #6d4aff;
+  --brand-on-fill: #ffffff;
+  --brand-hover: #5735e8;
+  --cyan: #22d3ee;
+  --status-available: #34d399;
+  --status-class: #fb923c;
+  --status-unavailable: #f87171;
+  --status-holiday: #60a5fa;
+  --status-muted: #94a3b8;
+  --status-ok: #34d399;
+  --status-warn: #fbbf24;
+  --overlay: rgba(3, 7, 18, 0.72);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+@theme {
+  --color-app: var(--app);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-brand: var(--brand-text);
+  --color-brand-accent: var(--brand);
+  --color-brand-fill: var(--brand-fill);
+  --color-brand-on-fill: var(--brand-on-fill);
+  --color-brand-hover: var(--brand-hover);
+  --color-cyan: var(--cyan);
+  --color-status-available: var(--status-available);
+  --color-status-class: var(--status-class);
+  --color-status-unavailable: var(--status-unavailable);
+  --color-status-holiday: var(--status-holiday);
+  --color-status-muted: var(--status-muted);
+  --color-status-ok: var(--status-ok);
+  --color-status-warn: var(--status-warn);
+  --color-overlay: var(--overlay);
+  --font-sans:
+    "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display:
+    "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui,
     sans-serif;
-  color: #0f172a;
-  background: #f7f9fc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+html {
+  background: var(--app);
+}
+
+body {
+  margin: 0;
+  color: var(--primary);
+  background: var(--app);
+  font-family:
+    "Inter Variable",
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -13,26 +119,239 @@
   font-optical-sizing: auto;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-body {
-  min-width: 320px;
-  min-height: 100vh;
-  margin: 0;
+h1,
+h2,
+h3,
+h4,
+.font-display,
+.brand-name,
+.metric-number {
+  font-family:
+    "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui,
+    sans-serif;
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
-
 button {
   cursor: pointer;
 }
 
+:where(button, a, input, select, textarea, [role="button"]):focus-visible {
+  outline: 2px solid var(--brand) !important;
+  outline-offset: 2px !important;
+}
+
 ::selection {
-  color: #1d4ed8;
-  background: #dbeafe;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--brand) 28%, transparent);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--app);
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+  border: 3px solid var(--app);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+:root.dark .shadow-sm,
+:root.dark .shadow-md,
+:root.dark .shadow-lg,
+:root.dark .shadow-xl {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+}
+
+[class*="hover:-translate-y"] {
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+[class*="hover:-translate-y"]:hover {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent),
+    0 8px 30px color-mix(in srgb, var(--brand) 12%, transparent);
+}
+:root.dark [class*="hover:-translate-y"]:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent),
+    0 8px 30px color-mix(in srgb, var(--brand) 12%, transparent) !important;
+}
+
+aside [aria-current="page"] {
+  box-shadow: 0 0 22px color-mix(in srgb, var(--brand) 12%, transparent);
+}
+
+.dashboard-hero {
+  position: relative;
+  isolation: isolate;
+}
+.dashboard-hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -38px;
+  left: -55px;
+  width: min(78vw, 760px);
+  height: 230px;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse at 22% 34%,
+      color-mix(in srgb, var(--brand) 13%, transparent),
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse at 64% 50%,
+      color-mix(in srgb, var(--cyan) 8%, transparent),
+      transparent 54%
+    );
+  filter: blur(12px);
+}
+.login-shell {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.login-shell::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse at 30% 30%,
+      color-mix(in srgb, var(--brand) 17%, transparent),
+      transparent 48%
+    ),
+    radial-gradient(
+      ellipse at 76% 68%,
+      color-mix(in srgb, var(--cyan) 10%, transparent),
+      transparent 44%
+    );
+}
+.login-shell > section {
+  position: relative;
+}
+.theme-icon {
+  animation: theme-icon-in 180ms ease both;
+}
+@keyframes theme-icon-in {
+  from {
+    opacity: 0;
+    transform: rotate(-24deg) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0) scale(1);
+  }
+}
+
+.page-enter {
+  animation: page-enter 200ms ease both;
+}
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.skeleton-shimmer {
+  background: linear-gradient(
+    100deg,
+    var(--elevated) 30%,
+    color-mix(in srgb, var(--surface) 72%, var(--muted)) 50%,
+    var(--elevated) 70%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position-x: -200%;
+  }
+}
+.status-pulse {
+  animation: status-pulse 2s ease-in-out infinite;
+}
+@keyframes status-pulse {
+  50% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+}
+
+.leaflet-container {
+  color: var(--primary);
+  background: var(--elevated);
+  font: inherit;
+}
+.leaflet-control-zoom a,
+.leaflet-control-attribution {
+  color: var(--primary) !important;
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+.leaflet-control-zoom a:hover {
+  color: var(--brand) !important;
+  background: var(--elevated) !important;
+}
+.leaflet-control-attribution {
+  color: var(--muted) !important;
+}
+.leaflet-control-attribution a {
+  color: var(--brand) !important;
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  color: var(--primary);
+  background: var(--surface);
+}
+.leaflet-popup-content-wrapper {
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+.leaflet-tooltip {
+  color: var(--primary);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.leaflet-tooltip-top:before {
+  border-top-color: var(--line);
+}
+.leaflet-overlay-pane path {
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--cyan) 38%, transparent));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  [class*="hover:-translate-y"]:hover {
+    transform: none;
+  }
 }

@@ -5,11 +5,18 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:all": "concurrently -k -n backend,frontend \"npm run dev --prefix backend\" \"npm run dev\"",
+    "setup": "node scripts/setup.js",
+    "seed": "npm --prefix backend run seed",
+    "backup": "npm --prefix backend run backup",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test \"src/utils/*.test.js\" \"src/pages/*.test.js\"",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/space-grotesk": "^5.3.0",
     "@tailwindcss/vite": "^4.3.5",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.77.0",
@@ -23,6 +30,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "concurrently": "^9.2.1",
     "eslint": "^10.14.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.7",

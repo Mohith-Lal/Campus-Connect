@@ -11,6 +11,7 @@ import {
   MapPin,
   RotateCcw,
   Search,
+  X,
 } from 'lucide-react'
 import {
   CircleMarker,
@@ -23,7 +24,8 @@ import {
   useMap,
 } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import campusLocations, { searchCampusLocations } from './data/campusLocations.js'
+import { getJson } from './api/client.js'
+import { useTheme } from './theme/useTheme.js'
 import campusConnections from './data/campusConnections.js'
 import { getStudentWalkingPaths } from './data/walkingPaths.js'
 import { buildWalkingGraph } from './data/walkingGraph.js'
@@ -66,6 +68,22 @@ const categories = [
 
 const campusCenter = [13.1339, 77.56802]
 
+function filterCampusLocations(locations, searchTerm, category) {
+  return locations.filter((location) => {
+    const matchesCategory = !category || location.category === category
+    const searchableFields = [
+      location.name,
+      location.category,
+      location.description,
+      ...(location.facilities ?? []),
+    ]
+    const matchesSearch =
+      !searchTerm || searchableFields.some((field) => field.toLowerCase().includes(searchTerm))
+
+    return matchesCategory && matchesSearch
+  })
+}
+
 function FitLocationBounds({ locations }) {
   const map = useMap()
 
@@ -83,6 +101,7 @@ function FitLocationBounds({ locations }) {
 
 function WalkingPathsLayer({ geoJson, loading, error }) {
   const map = useMap()
+  const { theme } = useTheme()
 
   useEffect(() => {
     const paneName = 'walkingPathsPane'
@@ -99,7 +118,7 @@ function WalkingPathsLayer({ geoJson, loading, error }) {
           pane="walkingPathsPane"
           interactive={false}
           style={(feature) => ({
-            color: feature?.properties?.access === 'private' ? '#dc2626' : '#2563eb',
+          color: feature?.properties?.access === 'private' ? (theme === 'dark' ? '#fb7185' : '#dc2626') : (theme === 'dark' ? '#22d3ee' : '#087b91'),
             weight: 5,
             opacity: 0.95,
           })}
@@ -108,7 +127,7 @@ function WalkingPathsLayer({ geoJson, loading, error }) {
       {(loading || error) && (
         <div
           aria-live="polite"
-          className="pointer-events-none absolute bottom-3 right-3 z-[1000] rounded-lg border border-slate-200/80 bg-white/95 px-3 py-2 text-[10px] font-medium text-slate-500 shadow-sm backdrop-blur-sm"
+          className="pointer-events-none absolute bottom-3 right-3 z-[1000] rounded-lg border border-line/80 bg-surface/95 px-3 py-2 text-[10px] font-medium text-muted shadow-sm backdrop-blur-sm"
           role="status"
         >
           {loading ? 'Loading walking paths…' : 'Walking paths could not be loaded.'}
@@ -120,6 +139,7 @@ function WalkingPathsLayer({ geoJson, loading, error }) {
 
 function NavigationRouteLayer({ route }) {
   const map = useMap()
+  const { theme } = useTheme()
 
   useEffect(() => {
     if (route?.status !== 'found' || route.routeCoordinates.length < 2) return
@@ -133,7 +153,7 @@ function NavigationRouteLayer({ route }) {
     <Pane name="navigationRoutePane" style={{ zIndex: 390 }}>
       <Polyline
         positions={route.routeCoordinates}
-        pathOptions={{ color: '#7c3aed', weight: 7, opacity: 0.95 }}
+        pathOptions={{ color: theme === 'dark' ? '#22d3ee' : '#087b91', weight: 7, opacity: 0.95 }}
         interactive={false}
       />
     </Pane>
@@ -148,6 +168,7 @@ function UserLocationMarker({
   onManualPan,
 }) {
   const map = useMap()
+  const { theme } = useTheme()
   const previousMapStateRef = useRef({
     position: null,
     isTracking: false,
@@ -185,16 +206,16 @@ function UserLocationMarker({
       center={position}
       radius={10}
       pathOptions={{
-        color: '#ffffff',
+        color: theme === 'dark' ? '#e8ecf8' : '#ffffff',
         weight: 3,
-        fillColor: '#16a34a',
+        fillColor: theme === 'dark' ? '#7c5cff' : '#6d4aff',
         fillOpacity: 1,
       }}
     >
       <Popup>
         <div className="text-xs">
           <strong>Your current location</strong>
-          <p className="mt-1 text-slate-500">GPS accuracy: about {Math.round(accuracy)} m</p>
+          <p className="mt-1 text-muted">GPS accuracy: about {Math.round(accuracy)} m</p>
         </div>
       </Popup>
     </CircleMarker>
@@ -203,6 +224,7 @@ function UserLocationMarker({
 
 function CampusLocationMarker({ location, selected }) {
   const map = useMap()
+  const { theme } = useTheme()
   const markerRef = useRef(null)
 
   useEffect(() => {
@@ -218,19 +240,19 @@ function CampusLocationMarker({ location, selected }) {
       center={location.position}
       radius={9}
       pathOptions={{
-        color: '#ffffff',
+        color: theme === 'dark' ? '#e8ecf8' : '#ffffff',
         weight: 3,
-        fillColor: '#2563eb',
+        fillColor: selected ? '#f472b6' : (theme === 'dark' ? '#7c5cff' : '#6d4aff'),
         fillOpacity: 1,
       }}
     >
       <Popup>
         <div className="min-w-[180px]">
-          <h2 className="text-sm font-bold text-slate-900">{location.name}</h2>
-          <span className="mt-1 inline-block rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-700">
+          <h2 className="text-sm font-bold text-primary">{location.name}</h2>
+          <span className="mt-1 inline-block rounded-full bg-brand-accent/10 px-2 py-1 text-[10px] font-semibold text-brand">
             {location.category}
           </span>
-          <p className="mt-2 text-xs leading-relaxed text-slate-600">
+          <p className="mt-2 text-xs leading-relaxed text-muted">
             {location.description}
           </p>
         </div>
@@ -239,7 +261,17 @@ function CampusLocationMarker({ location, selected }) {
   )
 }
 
-function CampusMap() {
+function CampusMap({
+  initialDestination = null,
+  mapNavigationBanner = null,
+  onInitialDestinationConsumed,
+  onClearNavigationBanner,
+}) {
+  const { theme } = useTheme()
+  const [campusLocations, setCampusLocations] = useState([])
+  const [locationsLoading, setLocationsLoading] = useState(true)
+  const [locationsError, setLocationsError] = useState(false)
+  const [locationsRetry, setLocationsRetry] = useState(0)
   const [searchTerm, setSearchTerm] = useState('')
   const [activeCategory, setActiveCategory] = useState(null)
   const [isSearchFocused, setIsSearchFocused] = useState(false)
@@ -279,6 +311,10 @@ function CampusMap() {
   const latestReliableGpsRef = useRef(null)
   const rerouteAttemptedRef = useRef(false)
   const rerouteCoordinatorRef = useRef(null)
+  const handledDestinationRef = useRef(null)
+  const automaticRouteDestinationRef = useRef(null)
+  const automaticStartDestinationRef = useRef(null)
+  const handoffHandlersRef = useRef(null)
   if (rerouteCoordinatorRef.current === null) {
     rerouteCoordinatorRef.current = createRerouteCoordinator()
   }
@@ -300,16 +336,16 @@ function CampusMap() {
   }
   const graph = useMemo(
     () => (walkingPaths ? buildWalkingGraph(walkingPaths, campusLocations) : null),
-    [walkingPaths],
+    [campusLocations, walkingPaths],
   )
   const routeLocations = useMemo(
     () => (graph ? campusLocations.filter((location) => graph.resolveLocationNode(location.id)) : []),
-    [graph],
+    [campusLocations, graph],
   )
   const normalizedSearch = searchTerm.trim().toLowerCase()
   const matchingLocations = useMemo(
-    () => searchCampusLocations(normalizedSearch, activeCategory),
-    [activeCategory, normalizedSearch],
+    () => filterCampusLocations(campusLocations, normalizedSearch, activeCategory),
+    [activeCategory, campusLocations, normalizedSearch],
   )
   const mappableLocations = useMemo(
     () =>
@@ -326,6 +362,31 @@ function CampusMap() {
     () => generateNavigationInstructions(routeResult),
     [routeResult],
   )
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+
+    getJson('/locations', { signal: controller.signal })
+      .then((data) => {
+        if (!Array.isArray(data)) {
+          throw new Error('Campus locations response is not a list')
+        }
+        if (active) setCampusLocations(data)
+      })
+      .catch((error) => {
+        if (!active || error.name === 'AbortError') return
+        setLocationsError(true)
+      })
+      .finally(() => {
+        if (active) setLocationsLoading(false)
+      })
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [locationsRetry])
 
   useEffect(() => {
     latestRouteRef.current = routeResult
@@ -735,6 +796,94 @@ function CampusMap() {
     setRouteUpdatedMessage('')
   }
 
+  useEffect(() => {
+    handoffHandlersRef.current = {
+      selectLocation,
+      handleDestinationSelection,
+      requestUserLocation,
+      findRoute,
+      startNavigation,
+    }
+  })
+
+  useEffect(() => {
+    const destinationId = initialDestination?.destinationId
+    if (
+      !destinationId ||
+      handledDestinationRef.current === destinationId ||
+      locationsLoading ||
+      walkingPathsLoading
+    ) {
+      return
+    }
+
+    const location = campusLocations.find((entry) => entry.id === destinationId)
+    if (!location) {
+      onInitialDestinationConsumed?.()
+      return
+    }
+
+    const timer = window.setTimeout(() => {
+      handledDestinationRef.current = destinationId
+      automaticRouteDestinationRef.current = destinationId
+      automaticStartDestinationRef.current = destinationId
+      handoffHandlersRef.current?.selectLocation(location)
+      handoffHandlersRef.current?.handleDestinationSelection({
+        target: { value: destinationId },
+      })
+      handoffHandlersRef.current?.requestUserLocation()
+      onInitialDestinationConsumed?.()
+    }, 0)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    campusLocations,
+    initialDestination,
+    locationsLoading,
+    onInitialDestinationConsumed,
+    walkingPathsLoading,
+  ])
+
+  useEffect(() => {
+    if (
+      !automaticRouteDestinationRef.current ||
+      automaticRouteDestinationRef.current !== routeDestinationId ||
+      !gpsFix ||
+      !graph ||
+      walkingPathsLoading ||
+      gpsLoading
+    ) {
+      return
+    }
+
+    const destinationId = automaticRouteDestinationRef.current
+    const timer = window.setTimeout(() => {
+      automaticRouteDestinationRef.current = null
+      handoffHandlersRef.current?.findRoute()
+    }, 0)
+    return () => {
+      window.clearTimeout(timer)
+      automaticRouteDestinationRef.current = destinationId
+    }
+  }, [gpsFix, gpsLoading, graph, routeDestinationId, walkingPathsLoading])
+
+  useEffect(() => {
+    if (
+      !automaticStartDestinationRef.current ||
+      automaticStartDestinationRef.current !== routeDestinationId ||
+      routeResult?.status !== 'found' ||
+      gpsLoading
+    ) {
+      return
+    }
+
+    const timer = window.setTimeout(() => {
+      automaticStartDestinationRef.current = null
+      handoffHandlersRef.current?.startNavigation()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [gpsLoading, routeDestinationId, routeResult])
+
   const retryReroute = () => {
     const latestFix = latestReliableGpsRef.current
     if (!latestFix || latestFix.accuracy > MAX_GPS_ACCURACY_METERS) return
@@ -747,24 +896,56 @@ function CampusMap() {
 
   const recenterOnUser = () => setIsFollowingUser(true)
 
-  const formatDistance = (distanceMeters) =>
-    distanceMeters >= 1000
+  function formatDistance(distanceMeters) {
+    return distanceMeters >= 1000
       ? `${(distanceMeters / 1000).toFixed(2)} km`
       : `${Math.round(distanceMeters)} m`
+  }
+
+  const navigationAsOf = mapNavigationBanner?.asOf
+    ? new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }).format(new Date(mapNavigationBanner.asOf))
+    : ''
 
   return (
-    <section>
+    <section className="page-enter">
       <div className="mb-6">
-        <p className="mb-2 text-[11px] font-semibold text-slate-400">
+        <p className="mb-2 text-[11px] font-semibold text-faint">
           EXPLORE YOUR SURROUNDINGS
         </p>
-        <h1 className="text-[27px] font-bold tracking-[-0.04em] text-slate-900 sm:text-[30px]">
+        <h1 className="text-[27px] font-bold tracking-[-0.04em] text-primary sm:text-[30px]">
           Campus Map
         </h1>
-        <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-slate-500">
+        <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted">
           Explore the area around BMS Institute of Technology and Management.
         </p>
       </div>
+
+      {locationsLoading && (
+        <p className="mb-4 text-xs text-muted" role="status">
+          Loading campus locations...
+        </p>
+      )}
+      {locationsError && (
+        <div className="mb-4 flex items-center gap-3 text-xs text-status-unavailable" role="alert">
+          <span>Campus locations could not be loaded.</span>
+          <button
+            className="rounded-lg border border-status-unavailable bg-surface px-3 py-1.5 font-semibold hover:bg-status-unavailable/10"
+            onClick={() => {
+              setLocationsError(false)
+              setLocationsLoading(true)
+              setLocationsRetry((attempt) => attempt + 1)
+            }}
+            type="button"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="relative z-[1001] w-full lg:max-w-md" ref={searchContainerRef}>
@@ -772,13 +953,13 @@ function CampusMap() {
             <Search
               aria-hidden="true"
               size={16}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-faint"
             />
             <input
               aria-label="Search the campus map"
               aria-expanded={showSearchResults}
               aria-controls="campus-location-results"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-xs text-slate-700 shadow-sm shadow-slate-100 outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
+              className="h-11 w-full rounded-xl border border-line bg-elevated pl-10 pr-4 text-xs text-primary shadow-sm  outline-none transition placeholder:text-faint focus:border-brand-accent focus:ring-4 focus:ring-brand"
               onChange={(event) => {
                 setSearchTerm(event.target.value)
                 setSelectedLocationId(null)
@@ -792,7 +973,7 @@ function CampusMap() {
           </label>
           {showSearchResults && (
             <div
-              className="mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg shadow-slate-200/70"
+              className="mt-1 overflow-hidden rounded-xl border border-line bg-surface shadow-lg "
               id="campus-location-results"
               role="listbox"
             >
@@ -800,24 +981,24 @@ function CampusMap() {
                 matchingLocations.map((location) => (
                   <button
                     key={location.id}
-                    className="flex w-full items-start gap-3 border-b border-slate-100 px-4 py-3 text-left transition last:border-b-0 hover:bg-blue-50/70"
+                    className="flex w-full items-start gap-3 border-b border-line px-4 py-3 text-left transition last:border-b-0 hover:bg-brand-accent/10"
                     onClick={() => selectLocation(location)}
                     role="option"
                     type="button"
                   >
-                    <MapPin size={15} className="mt-0.5 shrink-0 text-blue-600" />
+                    <MapPin size={15} className="mt-0.5 shrink-0 text-brand" />
                     <span className="min-w-0">
-                      <span className="block truncate text-xs font-semibold text-slate-800">
+                      <span className="block truncate text-xs font-semibold text-primary">
                         {location.name}
                       </span>
-                      <span className="mt-1 block text-[10px] text-slate-400">
+                      <span className="mt-1 block text-[10px] text-faint">
                         {location.category} · {location.description}
                       </span>
                     </span>
                   </button>
                 ))
               ) : (
-                <p className="px-4 py-4 text-xs text-slate-500" role="status">
+                <p className="px-4 py-4 text-xs text-muted" role="status">
                   No campus locations match “{searchTerm}”.
                 </p>
               )}
@@ -826,7 +1007,7 @@ function CampusMap() {
         </div>
 
         <button
-          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 shadow-sm shadow-slate-100 transition hover:border-blue-200 hover:text-blue-700"
+          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-muted shadow-sm  transition hover:border-brand-accent hover:text-brand"
           type="button"
         >
           <LocateFixed size={16} />
@@ -835,7 +1016,7 @@ function CampusMap() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-[11px] font-semibold text-slate-500">Categories</span>
+        <span className="mr-1 text-[11px] font-semibold text-muted">Categories</span>
         {categories.map((category) => {
           const isActive = activeCategory === category
 
@@ -845,8 +1026,8 @@ function CampusMap() {
               aria-pressed={isActive}
               className={`rounded-full border px-3 py-1.5 text-[10px] font-semibold transition ${
                 isActive
-                  ? 'border-blue-200 bg-blue-50 text-blue-700'
-                  : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
+                  ? 'border-brand-accent bg-brand-accent/10 text-brand'
+                  : 'border-line bg-surface text-muted hover:border-line'
               }`}
               onClick={() => toggleCategory(category)}
               type="button"
@@ -857,18 +1038,18 @@ function CampusMap() {
         })}
       </div>
 
-      <section className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-100/60 sm:p-5">
+      <section className="mb-5 rounded-2xl border border-line/80 bg-surface p-4 shadow-sm  sm:p-5">
         <div className="mb-4">
-          <h2 className="text-sm font-bold text-slate-900">Walking directions</h2>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <h2 className="text-sm font-bold text-primary">Walking directions</h2>
+          <p className="mt-1 text-[11px] text-muted">
             Use your current location to find a route to a connected campus destination.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto] lg:items-end">
-          <label className="block text-[11px] font-semibold text-slate-600">
+          <label className="block text-[11px] font-semibold text-muted">
             Destination
             <select
-              className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-slate-700 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
+              className="mt-1.5 h-10 w-full rounded-xl border border-line bg-elevated px-3 text-xs font-normal text-primary outline-none focus:border-brand-accent focus:ring-4 focus:ring-brand"
               onChange={handleDestinationSelection}
               value={routeDestinationId}
             >
@@ -881,7 +1062,7 @@ function CampusMap() {
             </select>
           </label>
           <button
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-blue-200 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-primary transition hover:border-brand-accent hover:text-brand disabled:cursor-not-allowed disabled:opacity-60"
             disabled={
               gpsLoading ||
               isNavigating ||
@@ -895,7 +1076,7 @@ function CampusMap() {
             {gpsLoading ? 'Getting Location…' : 'Use My Location'}
           </button>
           <button
-            className="h-10 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+            className="h-10 rounded-xl bg-brand-fill px-4 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-elevated"
             disabled={
               !gpsFix || !routeDestinationId || gpsLoading || isNavigating
             }
@@ -906,40 +1087,40 @@ function CampusMap() {
           </button>
         </div>
         {walkingPathsLoading && (
-          <p className="mt-3 text-[11px] text-slate-400" role="status">
+          <p className="mt-3 text-[11px] text-faint" role="status">
             Preparing the walking network…
           </p>
         )}
         {walkingPathsError && (
-          <p className="mt-3 text-[11px] text-rose-600" role="alert">
+          <p className="mt-3 text-[11px] text-status-unavailable" role="alert">
             The walking network could not be loaded. Please try again later.
           </p>
         )}
         {gpsError && (
-          <p className="mt-3 text-[11px] text-rose-600" role="alert">
+          <p className="mt-3 text-[11px] text-status-unavailable" role="alert">
             {gpsError}
           </p>
         )}
         {gpsFix && !routeResult && (
-          <p className="mt-3 text-[11px] text-slate-500" role="status">
+          <p className="mt-3 text-[11px] text-muted" role="status">
             Location ready (accuracy about {Math.round(gpsFix.accuracy)} m). Nearest walking-network point is{' '}
             {formatDistance(gpsFix.nearestNode.distanceMeters)} away.
             {!routeDestinationId && ' Select a destination, then find a route.'}
           </p>
         )}
         {routeResult?.status === 'found' && (
-          <div className="mt-4 rounded-xl bg-violet-50 px-3.5 py-3">
-            <p className="text-xs font-semibold text-violet-900">
+          <div className="mt-4 rounded-xl bg-brand-accent/10 px-3.5 py-3">
+            <p className="text-xs font-semibold text-brand">
               Walking distance: {formatDistance(routeResult.totalDistanceMeters)}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {arrivalState.arrived ? (
-                <span className="text-xs font-semibold text-emerald-800">
+                <span className="text-xs font-semibold text-status-available">
                   Navigation complete
                 </span>
               ) : !isNavigating ? (
                 <button
-                  className="h-9 rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white transition hover:bg-violet-800"
+                  className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white transition hover:bg-brand"
                   onClick={startNavigation}
                   type="button"
                 >
@@ -948,7 +1129,7 @@ function CampusMap() {
               ) : (
                 <>
                   <button
-                    className="h-9 rounded-lg border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                    className="h-9 rounded-lg border border-status-unavailable bg-surface px-3 text-xs font-semibold text-status-unavailable transition hover:bg-status-unavailable/10"
                     onClick={stopNavigation}
                     type="button"
                   >
@@ -956,7 +1137,7 @@ function CampusMap() {
                   </button>
                   {!isFollowingUser && (
                     <button
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-primary transition hover:bg-elevated"
                       onClick={recenterOnUser}
                       type="button"
                     >
@@ -964,7 +1145,7 @@ function CampusMap() {
                       Recenter
                     </button>
                   )}
-                  <span className="text-[11px] text-slate-600">
+                  <span className="text-[11px] text-muted">
                     {gpsAccuracy === null
                       ? 'Waiting for GPS accuracy…'
                       : Number.isFinite(gpsAccuracy)
@@ -976,7 +1157,7 @@ function CampusMap() {
             </div>
             {arrivalState.arrived && (
               <p
-                className="mt-3 rounded-lg bg-emerald-100 px-3 py-2 text-xs font-semibold text-emerald-900"
+                className="mt-3 rounded-lg bg-status-available/10 px-3 py-2 text-xs font-semibold text-status-available"
                 role="status"
               >
                 You have arrived at your destination!
@@ -987,10 +1168,10 @@ function CampusMap() {
                 aria-live="polite"
                 className={`mt-3 rounded-lg px-3 py-2 text-[11px] font-medium ${
                   offRouteState.status === 'off-route' && offRouteState.reliable
-                    ? 'bg-amber-100 text-amber-900'
+                    ? 'bg-status-warn/10 text-status-warn'
                     : offRouteState.status === 'on-route' && offRouteState.reliable
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-100 text-slate-700'
+                      ? 'bg-status-available/10 text-status-available'
+                      : 'bg-elevated text-primary'
                 }`}
                 role="status"
               >
@@ -1024,17 +1205,17 @@ function CampusMap() {
             )}
             {routeUpdatedMessage && (
               <p
-                className="mt-2 text-[11px] font-semibold text-emerald-800"
+                className="mt-2 text-[11px] font-semibold text-status-available"
                 role="status"
               >
                 {routeUpdatedMessage}
               </p>
             )}
             {rerouteError && (
-              <div className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-[11px] text-rose-800" role="alert">
+              <div className="mt-2 rounded-lg bg-status-unavailable/10 px-3 py-2 text-[11px] text-status-unavailable" role="alert">
                 <p>{rerouteError}</p>
                 <button
-                  className="mt-2 h-8 rounded-md border border-rose-200 bg-white px-2.5 font-semibold text-rose-800 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-2 h-8 rounded-md border border-status-unavailable bg-surface px-2.5 font-semibold text-status-unavailable transition hover:bg-status-unavailable/10 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={
                     rerouteInProgress ||
                     !isNavigating ||
@@ -1049,14 +1230,14 @@ function CampusMap() {
               </div>
             )}
             {routeResult.usesProvisionalConnections && (
-              <p className="mt-1.5 text-[11px] leading-relaxed text-amber-800">
+              <p className="mt-1.5 text-[11px] leading-relaxed text-status-warn">
                 This route uses approximate building connections that have not been verified as accessible paths.
               </p>
             )}
-            <p className="mt-1.5 text-[11px] leading-relaxed text-amber-800">
+            <p className="mt-1.5 text-[11px] leading-relaxed text-status-warn">
               The GPS start is joined to the mapped network with a {formatDistance(routeResult.gpsSnapDistanceMeters)} straight-line connection. This segment is approximate and may not follow a physical path.
             </p>
-            <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
+            <p className="mt-3 text-[10px] leading-relaxed text-muted">
               Instructions are approximate and based on mapped route geometry; verify the path as you walk.
             </p>
             {navigationInstructions.length > 0 && (
@@ -1078,17 +1259,17 @@ function CampusMap() {
                   return (
                     <li
                       key={`${instruction.type}-${index}`}
-                      className="flex items-start gap-2 rounded-lg bg-white/80 px-2.5 py-2 text-[11px] text-slate-700"
+                      className="flex items-start gap-2 rounded-lg bg-surface/80 px-2.5 py-2 text-[11px] text-primary"
                     >
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[10px] font-bold text-violet-800">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-accent/10 text-[10px] font-bold text-brand">
                         {index + 1}
                       </span>
                       <DirectionIcon
                         aria-hidden="true"
                         className={`mt-0.5 shrink-0 ${
                           instruction.type.includes('provisional') || instruction.type === 'gps-snap'
-                            ? 'text-amber-600'
-                            : 'text-violet-700'
+                            ? 'text-status-warn'
+                            : 'text-brand'
                         }`}
                         size={15}
                       />
@@ -1096,7 +1277,7 @@ function CampusMap() {
                         {instruction.text}
                       </span>
                       {!isArrival && (
-                        <span className="shrink-0 font-semibold text-slate-500">
+                        <span className="shrink-0 font-semibold text-muted">
                           {formatDistance(instruction.distanceMeters)}
                         </span>
                       )}
@@ -1108,24 +1289,24 @@ function CampusMap() {
           </div>
         )}
         {routeResult?.status === 'no-route' && (
-          <p className="mt-3 text-[11px] text-amber-700" role="status">
+          <p className="mt-3 text-[11px] text-status-warn" role="status">
             No walking route is available between these locations in the current network.
           </p>
         )}
         {routeResult?.status === 'same-node' && (
-          <p className="mt-3 text-[11px] text-amber-700" role="status">
+          <p className="mt-3 text-[11px] text-status-warn" role="status">
             These locations resolve to the same network access point, so no separate route is needed.
           </p>
         )}
         {routeResult &&
           !['found', 'no-route', 'same-node'].includes(routeResult.status) && (
-            <p className="mt-3 text-[11px] text-rose-600" role="alert">
+            <p className="mt-3 text-[11px] text-status-unavailable" role="alert">
               The route could not be calculated from the current walking network.
             </p>
           )}
       </section>
 
-      <div className="relative h-[min(62vh,680px)] min-h-[420px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm shadow-slate-200/50">
+      <div className="relative h-[min(62vh,680px)] min-h-[420px] overflow-hidden rounded-2xl border border-line bg-elevated shadow-sm ">
         <MapContainer
           center={campusCenter}
           className="h-full w-full"
@@ -1133,8 +1314,13 @@ function CampusMap() {
           scrollWheelZoom
         >
           <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            key={theme}
+            attribution={theme === 'dark'
+              ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+              : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}
+            url={theme === 'dark'
+              ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+              : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'}
           />
           <WalkingPathsLayer
             geoJson={walkingPaths}
@@ -1178,12 +1364,31 @@ function CampusMap() {
             />
           ))}
         </MapContainer>
-        <div className="pointer-events-none absolute left-3 top-3 z-[1000] flex items-center gap-2 rounded-lg border border-slate-200/80 bg-white/95 px-3 py-2 text-[10px] font-medium text-slate-600 shadow-sm backdrop-blur-sm">
-          <MapPin size={13} className="text-blue-600" />
+        <div className="pointer-events-none absolute left-3 top-3 z-[1000] flex items-center gap-2 rounded-lg border border-line/80 bg-surface/95 px-3 py-2 text-[10px] font-medium text-muted shadow-sm backdrop-blur-sm">
+          <MapPin size={13} className="text-brand" />
           BMS Institute of Technology and Management
         </div>
+        {mapNavigationBanner && (
+          <div className="absolute left-3 right-3 top-12 z-[1000] flex max-w-xl items-start justify-between gap-3 rounded-xl border border-brand-accent/30 bg-surface/95 px-3 py-2.5 text-[11px] text-primary shadow-md backdrop-blur-sm sm:left-auto sm:right-3 sm:top-3">
+            <p className="min-w-0 leading-relaxed">
+              <span className="font-semibold">
+                Navigating to {mapNavigationBanner.facultyName}:
+              </span>{' '}
+              {mapNavigationBanner.label}
+              <span className="ml-1 text-muted">as of {navigationAsOf}</span>
+            </p>
+            <button
+              aria-label="Clear faculty navigation banner"
+              className="shrink-0 rounded-md p-1 text-muted transition hover:bg-elevated hover:text-primary focus:outline-none focus:ring-2 focus:ring-brand"
+              onClick={() => onClearNavigationBanner?.()}
+              type="button"
+            >
+              <X aria-hidden="true" size={14} />
+            </button>
+          </div>
+        )}
       </div>
-      <p className="mt-2 text-[10px] text-slate-400">
+      <p className="mt-2 text-[10px] text-faint">
         Map data © OpenStreetMap contributors. Location services are coming soon.
       </p>
     </section>

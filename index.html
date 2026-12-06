@@ -8,6 +8,14 @@
       name="description"
       content="Campus Connect brings campus locations, faculty, events, and announcements together in one place."
     />
+    <script>
+      try {
+        const theme = localStorage.getItem("campus-connect-theme");
+        if (theme !== "light") document.documentElement.classList.add("dark");
+      } catch {
+        document.documentElement.classList.add("dark");
+      }
+    </script>
     <title>Campus Connect — Student Portal</title>
   </head>
   <body>
