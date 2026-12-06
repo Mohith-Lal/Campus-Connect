@@ -20,6 +20,8 @@ function EventForm({ event, onClose, onSaved, onCancelled }) {
   const [category, setCategory] = useState(event?.category || 'workshop')
   const [organizer, setOrganizer] = useState(event?.organizer || '')
   const [registrationUrl, setRegistrationUrl] = useState(event?.registration_url || '')
+  const [isPublic, setIsPublic] = useState(event?.is_public === true)
+  const [publicVisibilityTouched, setPublicVisibilityTouched] = useState(false)
   const [startsAt, setStartsAt] = useState(event ? indiaDatetimeLocal(event.starts_at) : '')
   const [endsAt, setEndsAt] = useState(event?.ends_at ? indiaDatetimeLocal(event.ends_at) : '')
   const [locations, setLocations] = useState([])
@@ -56,6 +58,7 @@ function EventForm({ event, onClose, onSaved, onCancelled }) {
       organizer: organizer.trim() || null,
       registration_url: registrationUrl.trim() || null,
     }
+    if (!event || event.is_public !== undefined || publicVisibilityTouched) payload.is_public = isPublic
     try {
       const result = await apiRequest(event ? `/events/${event.id}` : '/events', {
         method: event ? 'PUT' : 'POST',
@@ -119,6 +122,19 @@ function EventForm({ event, onClose, onSaved, onCancelled }) {
           <label className="block text-xs font-semibold text-muted sm:col-span-2">Registration URL (optional)
             <input className="mt-1.5 h-11 w-full rounded-xl border border-line bg-elevated px-3.5 text-sm text-primary placeholder:text-faint focus:border-brand-accent focus:ring-4 focus:ring-brand/20" maxLength={2048} onChange={(inputEvent) => setRegistrationUrl(inputEvent.target.value)} placeholder="https://" type="url" value={registrationUrl} />
           </label>
+          <div className="rounded-xl border border-line bg-elevated/60 p-3.5 sm:col-span-2">
+            <label className="flex min-h-10 cursor-pointer items-center gap-3 text-xs font-semibold text-primary">
+              <input
+                checked={isPublic}
+                className="h-4 w-4 rounded border-line accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+                onChange={(inputEvent) => { setIsPublic(inputEvent.target.checked); setPublicVisibilityTouched(true); }}
+                type="checkbox"
+              />
+              Visible to visitors (public event)
+            </label>
+            <p className="ml-7 text-[11px] leading-5 text-muted">Public events appear on the visitor Home and Events pages. Do not include private details.</p>
+            {event && event.is_public === undefined && <p className="ml-7 mt-1 text-[10px] leading-4 text-faint">The events API doesn't return the current visibility value. Leave unchanged unless you want this checkbox to override it.</p>}
+          </div>
         </div>
         {error && <p className="rounded-xl bg-status-unavailable/10 px-3 py-2 text-xs text-status-unavailable" role="alert">{error}</p>}
         <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-4">
@@ -133,7 +149,7 @@ function EventForm({ event, onClose, onSaved, onCancelled }) {
   )
 }
 
-function EventCard({ event, canEdit, onEdit, onDelete, onBookmark, onShowMap, bookmarkSaving }) {
+function EventCard({ event, canEdit, onEdit, onDelete, onBookmark, onShowMap, bookmarkSaving, visitor = false }) {
   const date = formatIndiaEventDate(event.starts_at)
   return (
     <article className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-accent sm:flex-row sm:p-5">
@@ -143,6 +159,7 @@ function EventCard({ event, canEdit, onEdit, onDelete, onBookmark, onShowMap, bo
       <div className="min-w-0 flex-1">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <span className="rounded-full border border-brand-accent/30 bg-brand-accent/10 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-brand">{event.category}</span>
+          {event.is_public === true && <span className="rounded-full border border-status-available/30 bg-status-available/10 px-2.5 py-1 text-[9px] font-bold text-status-available">Public</span>}
           {event.status === 'cancelled' && <span className="rounded-full bg-status-unavailable/10 px-2.5 py-1 text-[9px] font-bold text-status-unavailable">Cancelled</span>}
         </div>
         <h2 className="font-display text-base font-bold text-primary">{event.title}</h2>
@@ -151,11 +168,11 @@ function EventCard({ event, canEdit, onEdit, onDelete, onBookmark, onShowMap, bo
           {event.venue && <span className="inline-flex items-center gap-1.5"><MapPin aria-hidden="true" size={13} />{event.venue}</span>}
         </div>
         {(event.description || event.organizer) && <p className="mt-3 text-xs leading-5 text-muted">{event.description}{event.organizer ? `${event.description ? ' · ' : ''}Organized by ${event.organizer}` : ''}</p>}
-        <p className="mt-2 text-[10px] text-faint">Posted by {event.creator_name} · {relativeTimeInIndia(event.created_at)}</p>
+        {!visitor && <p className="mt-2 text-[10px] text-faint">Posted by {event.creator_name} · {relativeTimeInIndia(event.created_at)}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button aria-label={event.is_bookmarked ? `Remove ${event.title} from saved events` : `Save ${event.title}`} aria-pressed={event.is_bookmarked} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] font-semibold transition ${event.is_bookmarked ? 'border-brand-accent/35 bg-brand-accent/10 text-brand' : 'border-line text-muted hover:bg-elevated'}`} disabled={bookmarkSaving} onClick={() => onBookmark(event)} type="button"><Bookmark aria-hidden="true" fill={event.is_bookmarked ? 'currentColor' : 'none'} size={14} />{event.is_bookmarked ? 'Saved' : 'Save event'}</button>
-          {event.registration_url && <a className="inline-flex items-center gap-1 rounded-lg bg-brand-fill px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-brand-hover" href={event.registration_url} rel="noopener noreferrer" target="_blank">Register<ArrowUpRight aria-hidden="true" size={13} /></a>}
-          {event.location_id && <button className="rounded-lg border border-line px-3 py-2 text-[11px] font-semibold text-muted transition hover:bg-elevated" onClick={() => onShowMap(event)} type="button">Show on map</button>}
+          {!visitor && <button aria-label={event.is_bookmarked ? `Remove ${event.title} from saved events` : `Save ${event.title}`} aria-pressed={event.is_bookmarked} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] font-semibold transition ${event.is_bookmarked ? 'border-brand-accent/35 bg-brand-accent/10 text-brand' : 'border-line text-muted hover:bg-elevated'}`} disabled={bookmarkSaving} onClick={() => onBookmark(event)} type="button"><Bookmark aria-hidden="true" fill={event.is_bookmarked ? 'currentColor' : 'none'} size={14} />{event.is_bookmarked ? 'Saved' : 'Save event'}</button>}
+          {event.registration_url && <a className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-brand-fill px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" href={event.registration_url} rel="noopener noreferrer" target="_blank">Register<ArrowUpRight aria-hidden="true" size={13} /></a>}
+          {event.location_id && <button className="min-h-10 rounded-lg border border-line px-3 py-2 text-[11px] font-semibold text-muted transition hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" onClick={() => onShowMap(event)} type="button">Show on map</button>}
           {canEdit && <div className="ml-auto flex gap-1">
             <button aria-label={`Edit ${event.title}`} className="rounded-lg p-2 text-muted hover:bg-elevated hover:text-brand" onClick={() => onEdit(event)} type="button"><Pencil aria-hidden="true" size={14} /></button>
             <button aria-label={`Delete ${event.title}`} className="rounded-lg p-2 text-muted hover:bg-status-unavailable/10 hover:text-status-unavailable" onClick={() => onDelete(event)} type="button"><Trash2 aria-hidden="true" size={14} /></button>
@@ -166,7 +183,7 @@ function EventCard({ event, canEdit, onEdit, onDelete, onBookmark, onShowMap, bo
   )
 }
 
-function Events({ user, onNavigate }) {
+function Events({ user, onNavigate, visitor = false }) {
   const [tab, setTab] = useState('upcoming')
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
@@ -176,11 +193,11 @@ function Events({ user, onNavigate }) {
   const [deleting, setDeleting] = useState(null)
   const [bookmarkSaving, setBookmarkSaving] = useState(null)
   const [toast, setToast] = useState('')
-  const canCreate = user.role === 'faculty' || user.role === 'admin'
+  const canCreate = !visitor && (user?.role === 'faculty' || user?.role === 'admin')
 
   const load = useCallback(async () => {
     try {
-      const path = tab === 'saved' ? '/events/bookmarks' : `/events${tab === 'upcoming' ? '?upcoming=true' : ''}`
+      const path = visitor ? '/public/events' : tab === 'saved' ? '/events/bookmarks' : `/events${tab === 'upcoming' ? '?upcoming=true' : ''}`
       const result = await apiRequest(path)
       setItems(result)
       setError('')
@@ -189,7 +206,7 @@ function Events({ user, onNavigate }) {
     } finally {
       setLoading(false)
     }
-  }, [tab])
+  }, [tab, visitor])
 
   useEffect(() => {
     const timer = window.setTimeout(load, 0)
@@ -262,15 +279,15 @@ function Events({ user, onNavigate }) {
         {canCreate && <button className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-brand-fill px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover sm:self-auto" onClick={() => setEditing({})} type="button"><Plus aria-hidden="true" size={15} />New event</button>}
       </header>
 
-      <nav aria-label="Filter events" className="mb-5 flex flex-wrap gap-2">
+      {!visitor && <nav aria-label="Filter events" className="mb-5 flex flex-wrap gap-2">
         {['upcoming', 'all', 'saved'].map((value) => <button aria-pressed={tab === value} className={`rounded-full border px-4 py-2 text-[11px] font-semibold capitalize transition ${tab === value ? 'border-brand-accent bg-brand-accent/10 text-brand' : 'border-line bg-surface text-muted hover:border-brand-accent'}`} key={value} onClick={() => { setLoading(true); setError(''); setTab(value) }} type="button">{value === 'saved' ? 'Saved' : value === 'upcoming' ? 'Upcoming' : 'All'}</button>)}
-      </nav>
+      </nav>}
 
       {toast && <p className="mb-4 rounded-xl bg-status-available/10 px-4 py-3 text-xs font-semibold text-status-available" role="status">{toast}</p>}
       {error && <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl bg-status-unavailable/10 px-4 py-3 text-xs text-status-unavailable" role="alert"><span>{error}</span><button className="rounded-lg border border-status-unavailable/35 bg-surface px-3 py-1.5 font-semibold" onClick={refresh} type="button">Retry</button></div>}
       {loading && <div aria-label="Loading events" className="grid gap-4">{[1, 2, 3].map((key) => <div className="skeleton-shimmer h-40 rounded-2xl" key={key} />)}</div>}
-      {!loading && !error && items.length === 0 && <div className="rounded-2xl border border-dashed border-line bg-surface px-5 py-14 text-center"><CalendarDays aria-hidden="true" className="mx-auto text-faint" size={25} /><h2 className="mt-3 font-display text-lg font-bold text-primary">No events found</h2><p className="mt-2 text-sm text-muted">{tab === 'saved' ? 'Save an event to find it here.' : 'New campus events will appear here.'}</p></div>}
-      {!loading && !error && items.length > 0 && <div className="grid gap-4">{items.map((event) => <EventCard bookmarkSaving={bookmarkSaving === event.id} canEdit={canManage(user, event)} event={event} key={event.id} onBookmark={handleBookmark} onDelete={setDeleting} onEdit={setEditing} onShowMap={() => onNavigate('Campus Map')} />)}</div>}
+      {!loading && !error && items.length === 0 && <div className="rounded-2xl border border-dashed border-line bg-surface px-5 py-14 text-center"><CalendarDays aria-hidden="true" className="mx-auto text-faint" size={25} /><h2 className="mt-3 font-display text-lg font-bold text-primary">{visitor ? 'No public events right now' : 'No events found'}</h2>{!visitor && <p className="mt-2 text-sm text-muted">{tab === 'saved' ? 'Save an event to find it here.' : 'New campus events will appear here.'}</p>}</div>}
+      {!loading && !error && items.length > 0 && <div className="grid gap-4">{items.map((event) => <EventCard visitor={visitor} bookmarkSaving={bookmarkSaving === event.id} canEdit={!visitor && canManage(user, event)} event={event} key={event.id} onBookmark={handleBookmark} onDelete={setDeleting} onEdit={setEditing} onShowMap={() => onNavigate('Campus Map')} />)}</div>}
 
       {editing && <EventForm event={editing.id ? editing : null} onCancelled={handleCancelled} onClose={() => setEditing(null)} onSaved={handleSaved} />}
       {deleting && <Modal onClose={() => setDeleting(null)} size="max-w-md" title="Delete event?"><p className="text-sm leading-6 text-muted">Delete “{deleting.title}”? This will remove it from active event lists.</p><div className="mt-5 flex justify-end gap-2"><button className="rounded-xl border border-line px-4 py-2.5 text-xs font-semibold text-muted hover:bg-elevated" onClick={() => setDeleting(null)} type="button">Keep it</button><button className="rounded-xl bg-status-unavailable px-4 py-2.5 text-xs font-semibold text-white" onClick={handleDelete} type="button">Delete</button></div></Modal>}

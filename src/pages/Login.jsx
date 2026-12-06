@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Building2, LockKeyhole } from "lucide-react";
 import { useAuth } from "../auth/useAuth.js";
 
-function Login() {
+function Login({ onContinueAsVisitor }) {
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -94,6 +94,18 @@ function Login() {
             {loading ? "Signing in..." : "Sign in"}
           </button>
         </form>
+        <div className="mt-5 border-t border-line pt-5">
+          <p className="mb-3 text-center text-xs leading-5 text-muted">
+            Exploring the college? See the campus map and ask our assistant, no account needed.
+          </p>
+          <button
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-line bg-surface px-4 text-sm font-semibold text-primary transition hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+            onClick={onContinueAsVisitor}
+            type="button"
+          >
+            Continue as visitor
+          </button>
+        </div>
       </section>
     </main>
   );

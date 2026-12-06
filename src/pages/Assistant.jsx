@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { RotateCcw, Send, Sparkles, Trash2 } from "lucide-react";
+import { LogIn, RotateCcw, Send, Sparkles, Trash2 } from "lucide-react";
 import { apiRequest } from "../api/client.js";
 import {
   assistantErrorMessage,
@@ -8,6 +8,13 @@ import {
   inputToIso,
   isAssistantRateLimit,
 } from "../utils/assistantChat.js";
+import {
+  buildVisitorHistory,
+  isVisitorAssistantRateLimit,
+  limitVisitorMessage,
+  visitorAssistantErrorMessage,
+  VISITOR_MESSAGE_LIMIT,
+} from "../visitorMode.js";
 
 const starterQuestions = [
   "Which faculty are free right now?",
@@ -18,6 +25,17 @@ const starterQuestions = [
   "What's coming up this week?",
   "What was the highest package in 2026?",
   "What are the CSE placement stats?",
+];
+
+const visitorStarterQuestions = [
+  "Where is the library and when does it open?",
+  "What are the hostel fees?",
+  "How are the placements?",
+  "What is the attendance rule?",
+  "Where is the Playground?",
+  "Where can I park?",
+  "Which departments does the college have?",
+  "How do I find the boys' hostel?",
 ];
 
 function formatSimulatedTime(value) {
@@ -44,7 +62,7 @@ function AssistantAvatar({ small = false }) {
   );
 }
 
-function Assistant({ simulatedAt = "" }) {
+function Assistant({ simulatedAt = "", visitor = false, onLogin }) {
   const [messages, setMessages] = useState([]);
   const [completedHistory, setCompletedHistory] = useState([]);
   const [input, setInput] = useState("");
@@ -72,7 +90,7 @@ function Assistant({ simulatedAt = "" }) {
   }, [messages, isSending, retryError]);
 
   const sendMessage = async (value = input, { existingMessageId = null } = {}) => {
-    const content = value.trim();
+    const content = visitor ? limitVisitorMessage(value.trim()) : value.trim();
     if (!content || isSending || cooldownRemaining > 0) return;
 
     const messageId = existingMessageId ?? ++nextMessageId.current;
@@ -86,14 +104,14 @@ function Assistant({ simulatedAt = "" }) {
     requestController.current = controller;
     const body = {
       message: content,
-      history: buildAssistantHistory(completedHistory),
-      ...(import.meta.env.DEV && simulatedAt
+      history: visitor ? buildVisitorHistory(completedHistory) : buildAssistantHistory(completedHistory),
+      ...( !visitor && import.meta.env.DEV && simulatedAt
         ? { at: inputToIso(simulatedAt) }
         : {}),
     };
 
     try {
-      const result = await apiRequest("/ai/chat", {
+      const result = await apiRequest(visitor ? "/ai/public-chat" : "/ai/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
@@ -117,9 +135,9 @@ function Assistant({ simulatedAt = "" }) {
       setInput((current) => current.trim() === content ? "" : current);
     } catch (error) {
       if (controller.signal.aborted) return;
-      const message = assistantErrorMessage(error);
+      const message = visitor ? visitorAssistantErrorMessage(error) : assistantErrorMessage(error);
       if (message === null) return;
-      const rateLimited = isAssistantRateLimit(error);
+      const rateLimited = visitor ? isVisitorAssistantRateLimit(error) : isAssistantRateLimit(error);
       setRetryError({ message, content, messageId, rateLimited });
       if (rateLimited) setCooldownRemaining(10);
     } finally {
@@ -160,9 +178,9 @@ function Assistant({ simulatedAt = "" }) {
             <AssistantAvatar />
             <div className="min-w-0">
               <h1 className="truncate text-sm font-bold text-primary sm:text-base">Campus Assistant</h1>
-              <p className="mt-0.5 text-[11px] text-muted">Ask about faculty, timetables, events and places</p>
+                <p className="mt-0.5 text-[11px] text-muted">{visitor ? "Ask about the college, hostel, placements and finding places on campus" : "Ask about faculty, timetables, events and places"}</p>
             </div>
-            {import.meta.env.DEV && simulatedAt && (
+            {!visitor && import.meta.env.DEV && simulatedAt && (
               <span className="hidden shrink-0 rounded-full border border-brand-accent/25 bg-brand-accent/10 px-2.5 py-1 text-[10px] font-semibold text-brand sm:inline-flex">
                 Simulating {formatSimulatedTime(simulatedAt)}
               </span>
@@ -180,7 +198,7 @@ function Assistant({ simulatedAt = "" }) {
           </button>
         </header>
 
-        {import.meta.env.DEV && simulatedAt && (
+        {!visitor && import.meta.env.DEV && simulatedAt && (
           <div className="border-b border-line bg-brand-accent/5 px-4 py-2 text-center text-[10px] font-semibold text-brand sm:hidden">
             Simulating {formatSimulatedTime(simulatedAt)}
           </div>
@@ -201,12 +219,12 @@ function Assistant({ simulatedAt = "" }) {
                 <AssistantAvatar />
                 <h2 className="mt-4 text-lg font-bold tracking-tight text-primary">Your campus, one question away</h2>
                 <p className="mt-2 text-sm leading-6 text-muted">
-                  I can help you find faculty availability, classes, campus places, events and announcements.
+                  {visitor ? "I can help with public information about the college, hostel, placements, events and campus places." : "I can help you find faculty availability, classes, campus places, events and announcements."}
                 </p>
               </div>
               <p className="mb-3 mt-6 text-[11px] font-semibold text-muted">Try asking</p>
               <div className="grid gap-2 sm:grid-cols-2">
-                {starterQuestions.map((question) => (
+                {(visitor ? visitorStarterQuestions : starterQuestions).map((question) => (
                   <button
                     className="min-h-11 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left text-xs font-medium leading-5 text-primary transition hover:border-brand-accent/50 hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent disabled:opacity-50"
                     disabled={isSending}
@@ -232,7 +250,7 @@ function Assistant({ simulatedAt = "" }) {
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           {message.toolsUsed.map((tool, index) => (
                             <span className="rounded-full bg-elevated px-2 py-1 text-[9px] font-medium text-muted" key={`${tool}-${index}`}>
-                              {assistantToolLabel(tool)}
+                              {tool === "getPublicEvents" ? "Public events" : assistantToolLabel(tool)}
                             </span>
                           ))}
                         </div>
@@ -266,6 +284,15 @@ function Assistant({ simulatedAt = "" }) {
                     >
                       <RotateCcw size={13} /> Retry
                     </button>
+                    {visitor && retryError.rateLimited && (
+                      <button
+                        className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold text-brand transition hover:bg-brand-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+                        onClick={onLogin}
+                        type="button"
+                      >
+                        <LogIn aria-hidden="true" size={13} /> Log in
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -282,8 +309,8 @@ function Assistant({ simulatedAt = "" }) {
               <textarea
                 aria-label="Message the campus assistant"
                 className="max-h-36 min-h-10 min-w-0 flex-1 resize-y bg-transparent px-2 py-2 text-[13px] leading-5 text-primary outline-none placeholder:text-faint focus-visible:outline-none"
-                maxLength={500}
-                onChange={(event) => setInput(event.target.value)}
+                maxLength={visitor ? VISITOR_MESSAGE_LIMIT : 500}
+                onChange={(event) => setInput(visitor ? limitVisitorMessage(event.target.value) : event.target.value)}
                 onKeyDown={handleComposerKeyDown}
                 placeholder="Ask a campus question..."
                 rows={1}
@@ -298,15 +325,16 @@ function Assistant({ simulatedAt = "" }) {
                 <Send size={16} />
               </button>
             </div>
+              {visitor && <p className="mt-2 px-1 text-[10px] leading-4 text-muted">Visitor assistant: answers use public college information only.</p>}
             <div className="mt-2 flex min-h-4 items-center justify-between gap-2 px-1">
               <p className="text-[10px] text-faint" aria-live="polite">
                 {cooldownRemaining > 0
                   ? `Please wait ${cooldownRemaining}s before trying again.`
                   : "Enter to send · Shift+Enter for a new line"}
               </p>
-              {(input.length >= 450 || cooldownRemaining > 0) && (
-                <span className="shrink-0 text-[10px] text-muted" aria-label={`${input.length} of 500 characters`}>
-                  {input.length}/500
+              {(visitor || input.length >= 450 || cooldownRemaining > 0) && (
+                <span className="shrink-0 text-[10px] text-muted" aria-label={`${input.length} of ${visitor ? VISITOR_MESSAGE_LIMIT : 500} characters`}>
+                  {input.length}/{visitor ? VISITOR_MESSAGE_LIMIT : 500}
                 </span>
               )}
             </div>

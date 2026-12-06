@@ -3,15 +3,25 @@ import {
   apiRequest,
   AUTH_EXPIRED_EVENT,
   AUTH_TOKEN_KEY,
+  setApiVisitorMode,
 } from '../api/client.js'
 import { AuthContext } from './context.js'
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
+  const [visitor, setVisitor] = useState(false)
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(AUTH_TOKEN_KEY)))
+
+  const setVisitorMode = (enabled) => {
+    const nextVisitor = Boolean(enabled) && !user
+    setApiVisitorMode(nextVisitor)
+    setVisitor(nextVisitor)
+  }
 
   const logout = () => {
     localStorage.removeItem(AUTH_TOKEN_KEY)
+    setApiVisitorMode(false)
+    setVisitor(false)
     setUser(null)
   }
 
@@ -22,6 +32,8 @@ export function AuthProvider({ children }) {
       body: JSON.stringify(credentials),
     })
     localStorage.setItem(AUTH_TOKEN_KEY, result.token)
+    setApiVisitorMode(false)
+    setVisitor(false)
     setUser(result.user)
     return result.user
   }
@@ -31,6 +43,8 @@ export function AuthProvider({ children }) {
     const controller = new AbortController()
     const handleAuthExpired = () => {
       localStorage.removeItem(AUTH_TOKEN_KEY)
+      setApiVisitorMode(false)
+      setVisitor(false)
       setUser(null)
       setLoading(false)
     }
@@ -45,6 +59,7 @@ export function AuthProvider({ children }) {
         .catch(() => {
           if (active) {
             localStorage.removeItem(AUTH_TOKEN_KEY)
+            setApiVisitorMode(false)
             setUser(null)
           }
         })
@@ -61,7 +76,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, visitor: visitor && !user, setVisitorMode, login, logout }}>
       {children}
     </AuthContext.Provider>
   )

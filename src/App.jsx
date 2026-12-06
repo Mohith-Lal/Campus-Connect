@@ -34,6 +34,7 @@ import { useAuth } from "./auth/useAuth.js";
 import { useTheme } from "./theme/useTheme.js";
 import { apiRequest } from "./api/client.js";
 import { formatIndiaEventDate, formatIndiaTime, relativeTimeInIndia } from "./lib/dateTime.js";
+import { isVisitorPage } from "./visitorMode.js";
 
 const navigation = [
   { label: "Dashboard", icon: LayoutDashboard },
@@ -76,8 +77,16 @@ const quickLinks = [
   },
 ];
 
-function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unreadCount }) {
+function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unreadCount, visitor, onLogin }) {
   const { theme, toggleTheme } = useTheme();
+  const sidebarNavigation = visitor
+    ? [
+        { label: "Home", icon: LayoutDashboard },
+        { label: "Campus Map", icon: MapPin },
+        { label: "Events", icon: CalendarDays },
+        { label: "Assistant", icon: Sparkles },
+      ]
+    : navigation.filter(({ label }) => label !== "Messages" || user.role !== "admin");
   return (
     <>
       {isOpen && (
@@ -95,7 +104,7 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unre
         <div className="flex h-[76px] items-center justify-between border-b border-line px-6">
           <button
             className="flex items-center gap-3 text-left"
-            onClick={() => onNavigate("Dashboard")}
+            onClick={() => onNavigate(visitor ? "Home" : "Dashboard")}
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-fill text-white shadow-sm ">
               <Building2 size={19} strokeWidth={2.2} />
@@ -123,9 +132,7 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unre
             Workspace
           </p>
           <nav aria-label="Main navigation" className="space-y-1">
-            {navigation
-              .filter(({ label }) => label !== "Messages" || user.role !== "admin")
-              .map(({ label, icon: Icon }) => (
+            {sidebarNavigation.map(({ label, icon: Icon }) => (
               <button
                 key={label}
                 aria-current={activePage === label ? "page" : undefined}
@@ -146,7 +153,7 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unre
                   }
                 />
                 {label}
-                {label === "Messages" && unreadCount > 0 && (
+                {!visitor && label === "Messages" && unreadCount > 0 && (
                   <span
                     aria-label={`${unreadCount} unread messages`}
                     className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-fill px-1.5 text-[9px] font-bold text-white"
@@ -154,7 +161,7 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unre
                     {unreadCount > 9 ? "9+" : unreadCount}
                   </span>
                 )}
-                {label === "Announcements" && (
+                {!visitor && label === "Announcements" && (
                   <span className="ml-auto h-1.5 w-1.5 rounded-full bg-brand" />
                 )}
               </button>
@@ -162,7 +169,7 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unre
           </nav>
         </div>
 
-        <div className="mt-8 px-4">
+        {!visitor && <div className="mt-8 px-4">
           <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-faint">
             Preferences
           </p>
@@ -178,10 +185,10 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unre
             <Settings size={18} className="text-faint group-hover:text-muted" />
             Settings
           </button>
-        </div>
+        </div>}
 
         <div className="mt-auto border-t border-line p-4">
-          <div className="flex items-center gap-2 rounded-xl p-2">
+          {!visitor && <div className="flex items-center gap-2 rounded-xl p-2">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-accent/10 text-xs font-bold text-brand ring-2 ring-line">
               {user.name
                 .split(/\s+/)
@@ -201,10 +208,10 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unre
             <span className="mt-1 inline-flex rounded-full bg-elevated px-2 py-0.5 text-[9px] font-semibold capitalize text-muted">
               {user.role}
             </span>
-          </div>
+          </div>}
           <button
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            className="mt-2 inline-flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-muted transition hover:bg-elevated hover:text-primary"
+            className={`${visitor ? "mt-0" : "mt-2"} inline-flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-muted transition hover:bg-elevated hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent`}
             onClick={toggleTheme}
             type="button"
           >
@@ -215,14 +222,24 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unre
             )}
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
-          <button
-            className="mt-1 inline-flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-muted transition hover:bg-elevated hover:text-primary"
-            onClick={onLogout}
-            type="button"
-          >
-            <LogOut size={15} />
-            Log out
-          </button>
+          {visitor ? (
+            <button
+              className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-fill px-3 py-2 text-sm font-semibold text-brand-on-fill transition hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+              onClick={onLogin}
+              type="button"
+            >
+              Log in
+            </button>
+          ) : (
+            <button
+              className="mt-1 inline-flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-muted transition hover:bg-elevated hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+              onClick={onLogout}
+              type="button"
+            >
+              <LogOut size={15} />
+              Log out
+            </button>
+          )}
         </div>
       </aside>
     </>
@@ -270,6 +287,78 @@ function EventCard({ event }) {
         </div>
       </div>
     </article>
+  );
+}
+
+function VisitorHome({ onNavigate }) {
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    apiRequest("/public/events?limit=4", { signal: controller.signal })
+      .then((result) => { if (active) setEvents(Array.isArray(result) ? result : []); })
+      .catch((requestError) => { if (active && requestError.name !== "AbortError") setError(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; controller.abort(); };
+  }, [retry]);
+
+  const actions = [
+    { title: "Explore the campus map", description: "Find buildings and places", icon: Compass, page: "Campus Map" },
+    { title: "Ask the assistant", description: "Get public college information", icon: Sparkles, page: "Assistant" },
+    { title: "Upcoming events", description: "See what's open to visitors", icon: CalendarDays, page: "Events" },
+  ];
+
+  return (
+    <div className="page-enter">
+      <section className="mb-7 rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-8">
+        <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-faint">VISITOR HOME</p>
+        <h1 className="max-w-3xl font-display text-2xl font-bold tracking-tight text-primary sm:text-3xl">
+          Welcome to BMS Institute of Technology and Management
+        </h1>
+        <p className="mt-3 text-sm leading-6 text-muted">Avalahalli, towards Doddaballapura Road, Bengaluru</p>
+      </section>
+
+      <section aria-label="Explore Campus Connect" className="mb-8 grid gap-3 md:grid-cols-3">
+        {actions.map(({ title, description, icon: Icon, page }) => (
+          <button
+            className="group flex min-h-28 items-center gap-4 rounded-2xl border border-line bg-surface p-5 text-left shadow-sm transition hover:border-brand-accent hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+            key={page}
+            onClick={() => onNavigate(page)}
+            type="button"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand">
+              <Icon aria-hidden="true" size={21} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-primary">{title}</span>
+              <span className="mt-1 block text-xs text-muted">{description}</span>
+            </span>
+            <ArrowRight aria-hidden="true" className="text-faint transition group-hover:text-brand" size={16} />
+          </button>
+        ))}
+      </section>
+
+      <section>
+        <SectionHeading title="Upcoming public events" action="View all" onAction={() => onNavigate("Events")} />
+        <div className="space-y-3">
+          {loading && [1, 2, 3].map((key) => <div aria-hidden="true" className="skeleton-shimmer h-24 rounded-2xl" key={key} />)}
+          {error && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl bg-status-unavailable/10 px-4 py-3 text-xs text-status-unavailable" role="alert">
+              <span>Public events could not be loaded.</span>
+              <button className="min-h-10 rounded-lg border border-status-unavailable/35 bg-surface px-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" onClick={() => { setLoading(true); setError(false); setRetry((value) => value + 1); }} type="button">Retry</button>
+            </div>
+          )}
+          {!loading && !error && events.map((event) => <EventCard event={event} key={event.id} />)}
+          {!loading && !error && events.length === 0 && (
+            <p className="rounded-2xl border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-muted">No public events right now</p>
+          )}
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -575,10 +664,12 @@ function PlaceholderPage({ page }) {
 }
 
 function App() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, visitor, setVisitorMode, logout } = useAuth();
+  const isVisitor = visitor && !user;
   const [activePage, setActivePage] = useState("Dashboard");
   const [searchTerm, setSearchTerm] = useState("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [visitorBannerDismissed, setVisitorBannerDismissed] = useState(false);
   const [pendingMapDestination, setPendingMapDestination] = useState(null);
   const [mapNavigationBanner, setMapNavigationBanner] = useState(null);
   const [pendingMessageConversationId, setPendingMessageConversationId] = useState(null);
@@ -586,6 +677,9 @@ function App() {
   const [simulatedAt, setSimulatedAt] = useState("");
   const userId = user?.id;
   const userRole = user?.role;
+  const displayedPage = isVisitor
+    ? (isVisitorPage(activePage) ? activePage : "Home")
+    : activePage === "Home" ? "Dashboard" : activePage;
 
   const refreshUnreadCount = useCallback(async () => {
     if (!userId || !["student", "faculty"].includes(userRole)) return;
@@ -614,7 +708,8 @@ function App() {
   }, [refreshUnreadCount, userId]);
 
   const navigateTo = (page) => {
-    setActivePage(page);
+    if (isVisitor && !isVisitorPage(page)) return;
+    setActivePage(!isVisitor && page === "Home" ? "Dashboard" : page);
     setSearchTerm("");
     setIsSidebarOpen(false);
   };
@@ -649,7 +744,29 @@ function App() {
   const handleLogout = () => {
     setUnreadMessageCount(0);
     setSimulatedAt("");
+    setActivePage("Dashboard");
+    setPendingMapDestination(null);
+    setMapNavigationBanner(null);
+    setPendingMessageConversationId(null);
+    setVisitorBannerDismissed(false);
     logout();
+  };
+
+  const startVisitorMode = () => {
+    setActivePage("Home");
+    setVisitorBannerDismissed(false);
+    setPendingMapDestination(null);
+    setMapNavigationBanner(null);
+    setPendingMessageConversationId(null);
+    setUnreadMessageCount(0);
+    setSimulatedAt("");
+    setVisitorMode(true);
+  };
+
+  const showLogin = () => {
+    setVisitorMode(false);
+    setVisitorBannerDismissed(false);
+    setIsSidebarOpen(false);
   };
 
   if (loading) {
@@ -662,22 +779,36 @@ function App() {
       </main>
     );
   }
-  if (!user) return <Login />;
+  if (!user && !isVisitor) return <Login onContinueAsVisitor={startVisitorMode} />;
 
   return (
     <div className="min-h-screen bg-app text-primary">
       <Sidebar
-        activePage={activePage}
+        activePage={displayedPage}
         onNavigate={navigateTo}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         user={user}
         onLogout={handleLogout}
         unreadCount={userRole === "student" || userRole === "faculty" ? unreadMessageCount : 0}
+        visitor={isVisitor}
+        onLogin={showLogin}
       />
 
       <main className="min-h-screen lg:pl-[260px]">
-        <header className="sticky top-0 z-20 flex h-[68px] items-center gap-3 border-b border-line/80 bg-surface/90 px-4 backdrop-blur-md sm:px-7 lg:px-10">
+        <div className="sticky top-0 z-20">
+          {isVisitor && !visitorBannerDismissed && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-brand-accent/10 px-4 py-2 sm:px-7 lg:px-10">
+              <p className="min-w-0 flex-1 text-[11px] leading-5 text-primary">
+                You're browsing as a visitor. Log in for faculty, timetables and announcements.
+              </p>
+              <div className="flex shrink-0 items-center gap-1">
+                <button className="min-h-10 rounded-lg bg-brand-fill px-3 text-[11px] font-semibold text-brand-on-fill transition hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" onClick={showLogin} type="button">Log in</button>
+                <button aria-label="Dismiss visitor banner" className="flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-elevated hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent" onClick={() => setVisitorBannerDismissed(true)} type="button"><X aria-hidden="true" size={16} /></button>
+              </div>
+            </div>
+          )}
+          <header className="flex h-[68px] items-center gap-3 border-b border-line/80 bg-surface/90 px-4 backdrop-blur-md sm:px-7 lg:px-10">
           <button
             aria-label="Open navigation menu"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line text-muted hover:bg-elevated lg:hidden"
@@ -689,9 +820,9 @@ function App() {
             <div className="hidden items-center gap-2 text-[11px] text-faint sm:flex">
               <span>Workspace</span>
               <span className="text-faint">/</span>
-              <span className="font-semibold text-primary">{activePage}</span>
+              <span className="font-semibold text-primary">{displayedPage}</span>
             </div>
-            <label className="relative ml-auto block w-full max-w-[340px]">
+            {!isVisitor && <label className="relative ml-auto block w-full max-w-[340px]">
               <Search
                 size={16}
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-faint"
@@ -707,12 +838,15 @@ function App() {
               <span className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-surface px-1.5 py-0.5 text-[9px] font-medium text-faint sm:block">
                 ⌘ K
               </span>
-            </label>
+            </label>}
           </div>
-        </header>
+          </header>
+        </div>
 
         <div className="page-enter mx-auto max-w-[1440px] px-4 py-7 sm:px-7 sm:py-9 lg:px-10">
-          {activePage === "Dashboard" ? (
+          {isVisitor && displayedPage === "Home" ? (
+            <VisitorHome onNavigate={navigateTo} />
+          ) : displayedPage === "Dashboard" ? (
             <Dashboard
               searchTerm={searchTerm}
               onNavigate={navigateTo}
@@ -720,8 +854,8 @@ function App() {
             />
           ) : activePage === "Campus Map" ? (
             <CampusMap
-              initialDestination={pendingMapDestination}
-              mapNavigationBanner={mapNavigationBanner}
+              initialDestination={isVisitor ? null : pendingMapDestination}
+              mapNavigationBanner={isVisitor ? null : mapNavigationBanner}
               onInitialDestinationConsumed={() => setPendingMapDestination(null)}
               onClearNavigationBanner={() => setMapNavigationBanner(null)}
             />
@@ -733,7 +867,7 @@ function App() {
               setSimulatedAt={setSimulatedAt}
             />
           ) : activePage === "Assistant" ? (
-            <Assistant simulatedAt={simulatedAt} />
+            <Assistant simulatedAt={isVisitor ? "" : simulatedAt} visitor={isVisitor} onLogin={showLogin} />
           ) : activePage === "Messages" ? (
             <Messages
               initialConversationId={pendingMessageConversationId}
@@ -742,13 +876,13 @@ function App() {
               refreshUnreadCount={refreshUnreadCount}
             />
           ) : activePage === "Events" ? (
-            <Events onNavigate={navigateTo} user={user} />
+            <Events onNavigate={navigateTo} user={user} visitor={isVisitor} />
           ) : activePage === "Announcements" ? (
             <Announcements user={user} />
           ) : (
             <PlaceholderPage page={activePage} />
           )}
-          {activePage !== "Assistant" && <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 py-5 text-[10px] text-faint">
+          {displayedPage !== "Assistant" && <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 py-5 text-[10px] text-faint">
             <span>© 2024 Campus Connect</span>
             <span className="inline-flex items-center gap-1.5">
               Made for your campus <span className="text-brand">●</span>
