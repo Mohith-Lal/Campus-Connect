@@ -288,6 +288,29 @@ test('production ignores a valid at query', async () => {
   }
 })
 
+test('production ignores at when a faculty override is created', async () => {
+  const facultyId = facultyIds['mamatha@gmail.com']
+  const simulatedPast = '2000-01-03T09:30:00+05:30'
+  const beforeRequest = Date.now()
+  process.env.NODE_ENV = 'production'
+  try {
+    const created = await sendJson(
+      atPath('/api/faculty/availability/override', simulatedPast),
+      'POST',
+      { faculty_id: facultyId, status: 'available', duration: 30 },
+      facultyToken,
+    )
+    const afterRequest = Date.now()
+
+    assert.equal(created.response.status, 201)
+    assert.ok(Date.parse(created.body.starts_at) >= beforeRequest - 2_000)
+    assert.ok(Date.parse(created.body.starts_at) <= afterRequest + 2_000)
+    await sendJson(`/api/faculty/${facultyId}/availability/override`, 'DELETE', undefined, facultyToken)
+  } finally {
+    process.env.NODE_ENV = 'test'
+  }
+})
+
 test('availability destinations resolve mapped classes and retain unmapped room labels', async () => {
   const mondayAt0930 = new Date('2026-08-31T04:00:00.000Z')
   const mondayAt1400 = new Date('2026-08-31T08:30:00.000Z')

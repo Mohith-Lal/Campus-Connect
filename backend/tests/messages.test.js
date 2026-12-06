@@ -162,7 +162,7 @@ test('members can read and send messages, in oldest-first order with paging', as
   assert.equal(first.response.status, 201)
   assert.equal(first.body.body, 'First message')
   assert.deepEqual(all.body.map((message) => message.body), ['First message', 'Second message'])
-  assert.deepEqual(firstPage.body.map((message) => message.id), [first.body.id])
+  assert.deepEqual(firstPage.body.map((message) => message.id), [second.body.id])
   assert.deepEqual(olderPage.body.map((message) => message.id), [first.body.id])
   assert.equal(conversation.last_message_preview, 'Second message')
   assert.ok(conversation.last_message_at)

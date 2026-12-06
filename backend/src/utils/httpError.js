@@ -1,3 +1,3 @@
 export function httpError(status, message) {
-  return Object.assign(new Error(message), { status })
+  return Object.assign(new Error(message), { status, expose: true })
 }

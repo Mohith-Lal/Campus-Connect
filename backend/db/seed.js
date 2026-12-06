@@ -7,6 +7,7 @@ import db from '../src/config/db.js'
 import { seedTimetable, timetableSeedEntries } from './timetableSeed.js'
 import { seedSampleContent, sampleAnnouncementCount, sampleEventCount } from './announcementsSeed.js'
 import { seedAcademicCalendarHolidays } from './academicCalendarSeed.js'
+import { seededDefaultPasswords } from '../src/config/seedDefaults.js'
 
 // Faculty accounts: add or update demo faculty accounts here.
 export const facultyAccounts = [
@@ -75,12 +76,6 @@ export const facultyDirectoryDetails = [
     photo_url: null,
   },
 ]
-
-const defaultPasswords = {
-  student: 'Student@123',
-  faculty: 'Faculty@123',
-  admin: 'Admin@123',
-}
 
 const upsertLocation = db.prepare(`
   INSERT INTO campus_locations (
@@ -197,7 +192,7 @@ function getDemoUsers() {
 export async function seedDemoUsers() {
   const passwordHashes = Object.fromEntries(
     await Promise.all(
-      Object.entries(defaultPasswords).map(async ([role, password]) => [
+      Object.entries(seededDefaultPasswords).map(async ([role, password]) => [
         role,
         await bcrypt.hash(password, 10),
       ]),

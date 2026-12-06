@@ -158,14 +158,14 @@ export function listMessages(req, res, next) {
   const rows = before === undefined
     ? db.prepare(`${messageSelect}
         WHERE conversation_id = ?
-        ORDER BY created_at ASC, id ASC
+        ORDER BY created_at DESC, id DESC
         LIMIT ?
-      `).all(conversationId, limit)
+      `).all(conversationId, limit).reverse()
     : db.prepare(`${messageSelect}
         WHERE conversation_id = ? AND id < ?
-        ORDER BY created_at ASC, id ASC
+        ORDER BY created_at DESC, id DESC
         LIMIT ?
-      `).all(conversationId, before, limit)
+      `).all(conversationId, before, limit).reverse()
   res.json(rows)
 }
 

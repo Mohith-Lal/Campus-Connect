@@ -11,6 +11,9 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
 
 # Editor directories and files
 .vscode/*
@@ -25,5 +28,12 @@ dist-ssr
 
 # Backend secrets, dependencies, and SQLite databases
 /backend/.env
+/backend/.env.*
+!/backend/.env.example
 /backend/node_modules/
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+/backend/backups/
+/backend/passwords-*.csv

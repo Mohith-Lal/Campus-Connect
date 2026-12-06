@@ -6,8 +6,11 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const databasePath = process.env.DB_PATH || './db/campus.db'
-const resolvedDatabasePath = resolve(backendRoot, databasePath)
+export function resolveDatabasePath(databasePath = process.env.DB_PATH || './db/campus.db') {
+  return resolve(backendRoot, databasePath)
+}
+
+export const resolvedDatabasePath = resolveDatabasePath()
 const schemaPath = resolve(backendRoot, 'db/schema.sql')
 
 mkdirSync(dirname(resolvedDatabasePath), { recursive: true })

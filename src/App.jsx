@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -23,7 +23,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import CampusMap from "./CampusMap.jsx";
 import Faculty from "./pages/Faculty.jsx";
 import Login from "./pages/Login.jsx";
 import Announcements from "./pages/Announcements.jsx";
@@ -32,9 +31,11 @@ import Messages from "./pages/Messages.jsx";
 import Assistant from "./pages/Assistant.jsx";
 import { useAuth } from "./auth/useAuth.js";
 import { useTheme } from "./theme/useTheme.js";
-import { apiRequest } from "./api/client.js";
+import { apiRequest, AUTH_EXPIRED_EVENT } from "./api/client.js";
 import { formatIndiaEventDate, formatIndiaTime, relativeTimeInIndia } from "./lib/dateTime.js";
 import { isVisitorPage } from "./visitorMode.js";
+
+const CampusMap = lazy(() => import("./CampusMap.jsx"));
 
 const navigation = [
   { label: "Dashboard", icon: LayoutDashboard },
@@ -681,6 +682,22 @@ function App() {
     ? (isVisitorPage(activePage) ? activePage : "Home")
     : activePage === "Home" ? "Dashboard" : activePage;
 
+  useEffect(() => {
+    const resetSessionState = () => {
+      setActivePage("Dashboard");
+      setSearchTerm("");
+      setIsSidebarOpen(false);
+      setVisitorBannerDismissed(false);
+      setPendingMapDestination(null);
+      setMapNavigationBanner(null);
+      setPendingMessageConversationId(null);
+      setUnreadMessageCount(0);
+      setSimulatedAt("");
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, resetSessionState);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, resetSessionState);
+  }, []);
+
   const refreshUnreadCount = useCallback(async () => {
     if (!userId || !["student", "faculty"].includes(userRole)) return;
     if (document.visibilityState !== "visible") return;
@@ -742,6 +759,8 @@ function App() {
   }, []);
 
   const handleLogout = () => {
+    setSearchTerm("");
+    setIsSidebarOpen(false);
     setUnreadMessageCount(0);
     setSimulatedAt("");
     setActivePage("Dashboard");
@@ -853,12 +872,14 @@ function App() {
               user={user}
             />
           ) : activePage === "Campus Map" ? (
-            <CampusMap
-              initialDestination={isVisitor ? null : pendingMapDestination}
-              mapNavigationBanner={isVisitor ? null : mapNavigationBanner}
-              onInitialDestinationConsumed={() => setPendingMapDestination(null)}
-              onClearNavigationBanner={() => setMapNavigationBanner(null)}
-            />
+            <Suspense fallback={<div className="py-12 text-center text-sm text-muted" role="status">Loading campus map...</div>}>
+              <CampusMap
+                initialDestination={isVisitor ? null : pendingMapDestination}
+                mapNavigationBanner={isVisitor ? null : mapNavigationBanner}
+                onInitialDestinationConsumed={() => setPendingMapDestination(null)}
+                onClearNavigationBanner={() => setMapNavigationBanner(null)}
+              />
+            </Suspense>
           ) : activePage === "Faculty" ? (
             <Faculty
               onNavigate={navigateToFacultyLocation}

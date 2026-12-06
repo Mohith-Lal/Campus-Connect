@@ -60,13 +60,9 @@ function providerStatus(error) {
 }
 
 function logProviderFailure(error) {
-  const apiKey = process.env.GROQ_API_KEY
-  const original = String(error?.message || 'Provider request failed')
-  const safeMessage = apiKey ? original.split(apiKey).join('[redacted]') : original
   console.error('Groq provider request failed', {
     name: String(error?.name || 'Error').slice(0, 80),
     status: providerStatus(error) || null,
-    message: safeMessage.slice(0, 300),
   })
 }
 
@@ -84,7 +80,7 @@ function providerError(error) {
 
 export async function chatWithAssistant({ message, history = [], now = new Date() }) {
   const client = getClient()
-  const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile'
+  const model = process.env.GROQ_MODEL || 'openai/gpt-oss-120b'
   const messages = [
     { role: 'system', content: systemPrompt(now) },
     ...history.map(({ role, content }) => ({ role, content })),
@@ -148,7 +144,7 @@ export async function chatWithAssistant({ message, history = [], now = new Date(
 
 export async function chatWithPublicAssistant({ message, history = [] }) {
   const client = getClient()
-  const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile'
+  const model = process.env.GROQ_MODEL || 'openai/gpt-oss-120b'
   const messages = [
     { role: 'system', content: publicSystemPrompt() },
     ...history.map(({ role, content }) => ({ role, content })),
