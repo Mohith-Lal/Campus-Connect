@@ -1,25 +1,19 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import db from '../config/db.js'
-import { requireAuth } from '../middleware/requireAuth.js'
+import { requireAuth, requireRole } from '../middleware/requireAuth.js'
+import { validateBody } from '../middleware/validateBody.js'
 import { httpError } from '../utils/httpError.js'
 
-const timetableRouter = Router()
-const findFaculty = db.prepare('SELECT id FROM faculty WHERE id = ? AND is_active = 1')
-const listEntries = db.prepare(`
-  SELECT day_of_week, start_time, end_time, subject, room
-  FROM timetable_entries
-  WHERE faculty_id = ?
-  ORDER BY day_of_week, start_time
-`)
-
-timetableRouter.use(requireAuth)
-timetableRouter.get('/:facultyId', (req, res, next) => {
-  const facultyId = Number(req.params.facultyId)
-  if (!Number.isInteger(facultyId) || facultyId < 1 || !findFaculty.get(facultyId)) {
-    next(httpError(404, 'Faculty member not found'))
-    return
-  }
-  res.json(listEntries.all(facultyId))
-})
-
-export default timetableRouter
+const router=Router()
+const sessionSchema=z.object({faculty_id:z.number().int().positive(),day_of_week:z.number().int().min(1).max(6),start_time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),end_time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),subject:z.string().trim().min(1).max(160),subject_code:z.string().trim().max(60).optional().nullable(),session_type:z.enum(['Theory','Laboratory','Project','Other']).default('Other'),section:z.string().trim().min(1).max(60),batch:z.string().trim().max(60).optional().nullable(),room:z.string().trim().max(100).optional().nullable(),original_ref:z.string().trim().max(300).optional().nullable(),verification_status:z.enum(['needs_verification','verified']).optional()}).strict().refine(v=>v.start_time<v.end_time,{message:'Start time must be before end time',path:['end_time']})
+const adminList=db.prepare(`SELECT t.*,f.name AS faculty_name FROM timetable_entries t JOIN faculty f ON f.id=t.faculty_id ORDER BY f.name,t.day_of_week,t.start_time`)
+function id(value){const n=Number(value);return Number.isSafeInteger(n)&&n>0?n:null}
+router.use(requireAuth)
+router.get('/admin/all',requireRole('admin'),(req,res)=>res.json(adminList.all()))
+router.get('/:facultyId',(req,res,next)=>{const facultyId=id(req.params.facultyId);if(!facultyId||!db.prepare('SELECT 1 FROM faculty WHERE id=? AND is_active=1').get(facultyId))return next(httpError(404,'Faculty member not found'));res.json(db.prepare(`SELECT day_of_week,start_time,end_time,subject,subject_code,session_type,section,batch,room,original_ref,verification_status FROM timetable_entries WHERE faculty_id=? AND verification_status='verified' ORDER BY day_of_week,start_time`).all(facultyId))})
+router.post('/',requireRole('admin'),validateBody(sessionSchema), (req,res,next)=>{try{const d=req.body;if(!db.prepare('SELECT 1 FROM faculty WHERE id=? AND is_active=1').get(d.faculty_id))return next(httpError(404,'Faculty member not found'));const verified=d.verification_status==='verified';const result=db.prepare(`INSERT INTO timetable_entries(faculty_id,section,subject,day_of_week,start_time,end_time,room,subject_code,session_type,batch,original_ref,verification_status,verified_at,verified_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(d.faculty_id,d.section,d.subject,d.day_of_week,d.start_time,d.end_time,d.room??null,d.subject_code??null,d.session_type,d.batch??null,d.original_ref??null,verified?'verified':'needs_verification',verified?new Date().toISOString():null,verified?req.user.id:null);res.status(201).json({id:Number(result.lastInsertRowid)})}catch(e){next(e)}})
+router.put('/:entryId',requireRole('admin'),validateBody(sessionSchema), (req,res,next)=>{const entryId=id(req.params.entryId);if(!entryId)return next(httpError(404,'Timetable entry not found'));const d=req.body;const verified=d.verification_status==='verified';const changed=db.prepare(`UPDATE timetable_entries SET faculty_id=?,section=?,subject=?,day_of_week=?,start_time=?,end_time=?,room=?,subject_code=?,session_type=?,batch=?,original_ref=?,verification_status=?,verified_at=?,verified_by=? WHERE id=?`).run(d.faculty_id,d.section,d.subject,d.day_of_week,d.start_time,d.end_time,d.room??null,d.subject_code??null,d.session_type,d.batch??null,d.original_ref??null,verified?'verified':'needs_verification',verified?new Date().toISOString():null,verified?req.user.id:null,entryId);if(!changed.changes)return next(httpError(404,'Timetable entry not found'));res.json({status:'ok'})})
+router.put('/:entryId/verify',requireRole('admin'),(req,res,next)=>{const entryId=id(req.params.entryId);const changed=entryId&&db.prepare(`UPDATE timetable_entries SET verification_status='verified',verified_at=?,verified_by=? WHERE id=?`).run(new Date().toISOString(),req.user.id,entryId);if(!changed?.changes)return next(httpError(404,'Timetable entry not found'));res.json({status:'ok'})})
+router.delete('/:entryId',requireRole('admin'),(req,res,next)=>{const entryId=id(req.params.entryId);const changed=entryId&&db.prepare('DELETE FROM timetable_entries WHERE id=?').run(entryId);if(!changed?.changes)return next(httpError(404,'Timetable entry not found'));res.status(204).end()})
+export default router

@@ -70,7 +70,7 @@ test('faculty accounts use their seeded faculty role and password', async () => 
   const { response, body } = await login('mamatha@gmail.com', 'Faculty@123')
 
   assert.equal(response.status, 200)
-  assert.equal(body.user.name, 'Mamatha')
+  assert.equal(body.user.name, 'Prof. Mamatha M')
   assert.equal(body.user.role, 'faculty')
 })
 

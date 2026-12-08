@@ -11,10 +11,11 @@ process.env.DB_PATH = join(temporaryDirectory, 'faculty-test.db')
 process.env.NODE_ENV = 'test'
 process.env.JWT_SECRET = 'campus-connect-test-jwt-secret'
 
-const [{ default: app }, { default: db }, { facultyDirectoryDetails, seedAllData }] = await Promise.all([
+const [{ default: app }, { default: db }, { facultyDirectoryDetails, seedAllData, seedImportedFacultyDirectory }, { facultyDirectoryImport }] = await Promise.all([
   import('../src/app.js'),
   import('../src/config/db.js'),
   import('../db/seed.js'),
+  import('../db/facultyDirectoryImport.js'),
 ])
 
 let server
@@ -95,12 +96,50 @@ test('students can list and view faculty without receiving user data', async () 
   const detail = await readJson(detailResponse)
 
   assert.equal(listResponse.status, 200)
-  assert.equal(members.length, 6)
+  assert.equal(members.length, facultyDirectoryImport.length)
   assert.ok(member.user_id)
   assert.ok(Array.isArray(member.subjects))
   assert.equal(detailResponse.status, 200)
   assert.equal(detail.id, existingProfileId)
-  assert.equal(detail.name, 'Chandrashekhar')
+  assert.equal(detail.name, 'Dr. K T Chandrashekara')
+})
+
+test('official directory import is complete and idempotent without creating accounts', async () => {
+  const expectedProfiles = facultyDirectoryImport.length
+  const accountsBefore = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role='faculty'").get().count
+  const timetablesBefore = db.prepare('SELECT COUNT(*) AS count FROM timetable_entries').get().count
+  const linkedBefore = db.prepare('SELECT id,user_id FROM faculty WHERE user_id IS NOT NULL ORDER BY id').all()
+
+  seedImportedFacultyDirectory()
+  seedImportedFacultyDirectory()
+
+  const facultyAfter = db.prepare('SELECT COUNT(*) AS count FROM faculty').get().count
+  assert.equal(facultyAfter, expectedProfiles)
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users WHERE role='faculty'").get().count, accountsBefore)
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM timetable_entries').get().count, timetablesBefore)
+  assert.deepEqual(db.prepare('SELECT id,user_id FROM faculty WHERE user_id IS NOT NULL ORDER BY id').all(), linkedBefore)
+  assert.equal(db.prepare('SELECT COUNT(DISTINCT source_key) AS count FROM faculty WHERE source_key IS NOT NULL').get().count,
+    db.prepare('SELECT COUNT(*) AS count FROM faculty WHERE source_key IS NOT NULL').get().count)
+  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0)
+  const unlinked = db.prepare('SELECT COUNT(*) AS count FROM faculty WHERE user_id IS NULL').get().count
+  assert.ok(unlinked > 0)
+  assert.ok(db.prepare("SELECT COUNT(*) AS count FROM faculty WHERE verification_status='missing_photo'").get().count > 0)
+})
+
+test('faculty search matches case-insensitive names and faculty initials', async () => {
+  const [nameResponse, initialsResponse] = await Promise.all([
+    fetch(`${baseUrl}/api/faculty?q=saritha`, { headers: authHeaders(studentToken) }),
+    fetch(`${baseUrl}/api/faculty?q=SAK`, { headers: authHeaders(studentToken) }),
+  ])
+  const [byName, byInitials] = await Promise.all([readJson(nameResponse), readJson(initialsResponse)])
+
+  assert.equal(nameResponse.status, 200)
+  assert.equal(initialsResponse.status, 200)
+  assert.equal(byName.length, 1)
+  assert.equal(byName[0].name, 'Prof. Saritha A K')
+  assert.equal(byInitials.length, 1)
+  assert.equal(byInitials[0].name, 'Prof. Saritha A K')
+  assert.equal(byInitials[0].id, byName[0].id)
 })
 
 test('students receive 403 for faculty POST, PUT, and DELETE', async () => {
@@ -172,6 +211,67 @@ test('admins can create and update faculty profiles', async () => {
   assert.deepEqual(updated.subjects, ['Algorithms', 'Data Structures'])
 })
 
+test('admins can create unlinked directory profiles without creating login accounts', async () => {
+  const linkCandidate = db.prepare(`
+    INSERT INTO users (email, name, password_hash, role)
+    VALUES (?, ?, ?, 'faculty')
+  `).run('link.candidate@bmsit.in', 'Link Candidate', 'test-only-password-hash')
+  const linkCandidateId = Number(linkCandidate.lastInsertRowid)
+  const accountsBefore = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role='faculty'").get().count
+  const response = await fetch(`${baseUrl}/api/faculty`, {
+    method: 'POST',
+    headers: authHeaders(adminToken, true),
+    body: JSON.stringify({
+      name: 'Imported Directory Example',
+      designation: 'Assistant Professor',
+      department: 'Computer Science & Engineering',
+      verification_status: 'missing_photo',
+    }),
+  })
+  const profile = await readJson(response)
+
+  assert.equal(response.status, 201)
+  assert.equal(profile.user_id, null)
+  assert.equal(profile.account_linked, false)
+  assert.equal(profile.verification_status, 'missing_photo')
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users WHERE role='faculty'").get().count, accountsBefore)
+
+  const linkableResponse = await fetch(`${baseUrl}/api/faculty/linkable-accounts?profileId=${profile.id}`, {
+    headers: authHeaders(adminToken),
+  })
+  const linkableAccounts = await linkableResponse.json()
+  assert.equal(linkableResponse.status, 200)
+  assert.ok(linkableAccounts.some(({ id }) => id === linkCandidateId))
+
+  const linkedResponse = await fetch(`${baseUrl}/api/faculty/${profile.id}`, {
+    method: 'PUT',
+    headers: authHeaders(adminToken, true),
+    body: JSON.stringify({
+      user_id: linkCandidateId,
+      name: profile.name,
+      designation: profile.designation,
+      department: profile.department,
+      subjects: profile.subjects,
+      staff_room: profile.staff_room,
+      phone: profile.phone,
+      photo_url: profile.photo_url,
+      official_email: profile.official_email,
+      profile_url: profile.profile_url,
+      verification_status: profile.verification_status,
+    }),
+  })
+  const linkedProfile = await readJson(linkedResponse)
+  assert.equal(linkedResponse.status, 200)
+  assert.equal(linkedProfile.user_id, linkCandidateId)
+  assert.equal(linkedProfile.account_linked, true)
+
+  const deleteResponse = await fetch(`${baseUrl}/api/faculty/${profile.id}`, {
+    method: 'DELETE',
+    headers: authHeaders(adminToken),
+  })
+  assert.equal(deleteResponse.status, 200)
+})
+
 test('faculty search is case-insensitive across names, designation, and subjects', async () => {
   const nameResponse = await fetch(`${baseUrl}/api/faculty?q=CHANDRA`, {
     headers: authHeaders(studentToken),
@@ -186,7 +286,7 @@ test('faculty search is case-insensitive across names, designation, and subjects
   })
   const subjectResults = await readJson(subjectResponse)
 
-  assert.deepEqual(nameResults.map(({ name }) => name), ['Chandrashekhar'])
+  assert.deepEqual(nameResults.map(({ name }) => name), ['Dr. K T Chandrashekara', 'Prof. Tanya Chandra'])
   assert.deepEqual(designationResults.map(({ id }) => id), [createdProfileId])
   assert.deepEqual(subjectResults.map(({ id }) => id), [createdProfileId])
 })

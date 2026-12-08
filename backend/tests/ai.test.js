@@ -306,6 +306,7 @@ test('placement knowledge preserves the exact batch summary figures', () => {
 
 test('placement branch percentages are stored once with four year values and preserve published dashes', () => {
   const placementsFile = readFileSync(new URL('../knowledge/placements.md', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n')
   const engineering = placementsFile.split('## Branch-wise placement percentage: engineering branches\n')[1].split('\n## ')[0]
   const postgraduate = placementsFile.split('## Branch-wise placement percentage: postgraduate programmes\n')[1].split('\n## ')[0]
   const branchRows = [...engineering.split(/\r?\n/), ...postgraduate.split(/\r?\n/)].filter((line) => line.startsWith('- '))

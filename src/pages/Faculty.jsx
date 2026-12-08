@@ -56,8 +56,9 @@ function StatusBadge({ availability, loading, failed }) {
     availability?.source === "override" ? availability.override : null;
   const styles = {
     in_class: "bg-status-class/10 text-status-class border-status-class/35",
-    available:
-      "bg-status-available/10 text-status-available border-status-available/35",
+    available: availability?.availability_state === "on_break"
+      ? "bg-status-holiday/10 text-status-holiday border-status-holiday/35"
+      : "bg-status-available/10 text-status-available border-status-available/35",
     off_hours: "bg-elevated text-muted border-line",
     holiday:
       "bg-status-holiday/10 text-status-holiday border-status-holiday/35",
@@ -67,7 +68,7 @@ function StatusBadge({ availability, loading, failed }) {
   };
   const labels = {
     in_class: `In class until ${availabilityTime(availability?.until)}`,
-    available: "Available",
+    available: availability?.availability_state === "on_break" ? availability.reason : "Free according to timetable",
     off_hours: "Outside college hours",
     holiday: "Holiday",
     unavailable: `Unavailable${!override && availability?.until ? ` until ${availabilityTime(availability.until)}` : ""}`,
@@ -86,9 +87,9 @@ function StatusBadge({ availability, loading, failed }) {
         {labels[status] || "No timetable"}
       </span>
       {status === "in_class" &&
-        (availability?.subject || availability?.room) && (
+        (availability?.subject || availability?.room || availability?.section) && (
           <span className="font-medium">
-            {[availability.subject, availability.room]
+            {[availability.subject, availability.section, availability.room]
               .filter(Boolean)
               .join(" · ")}
           </span>
@@ -113,11 +114,14 @@ function StatusBadge({ availability, loading, failed }) {
           )}
         </span>
       )}
-      {status === "off_hours" && nextClass && (
+      {(status === "off_hours" || status === "available") && nextClass && (
         <span className="font-medium">
           Next: {day} {availabilityTime(nextClass.start_time)}
           {nextClass.subject ? ` ${nextClass.subject}` : ""}
         </span>
+      )}
+      {availability?.nextFreePeriod && (
+        <span className="font-medium">Next timetable-free period: {availabilityTime(availability.nextFreePeriod.start_time)}–{availabilityTime(availability.nextFreePeriod.end_time)}</span>
       )}
     </span>
   );
@@ -596,6 +600,17 @@ function FacultyCard({
               {member.department}
             </span>
           )}
+          {!member.account_linked && (
+            <span className="mt-1 block truncate text-[10px] font-medium text-status-holiday">
+              Account not linked · messaging unavailable
+            </span>
+          )}
+          {member.verification_status === "missing_photo" && (
+            <span className="mt-1 block truncate text-[10px] text-faint">Photo needs review</span>
+          )}
+          {member.verification_status === "needs_verification" && (
+            <span className="mt-1 block truncate text-[10px] text-faint">Needs verification</span>
+          )}
         </span>
         </span>
 
@@ -659,11 +674,15 @@ function FacultyDetail({
   availabilityQuery,
   onNavigate,
   canMessage,
+  canEditDirectory,
+  onProfileUpdated,
   onOpenMessages,
   onClose,
 }) {
   const [timetable, setTimetable] = useState([]);
   const [timetableError, setTimetableError] = useState("");
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   useEffect(() => {
     const closeOnEscape = (event) => {
@@ -674,6 +693,7 @@ function FacultyDetail({
   }, [onClose]);
 
   useEffect(() => {
+    if (!member.account_linked) return undefined;
     const controller = new AbortController();
     apiRequest(`/timetable/${member.id}`, { signal: controller.signal })
       .then((entries) => setTimetable(Array.isArray(entries) ? entries : []))
@@ -682,7 +702,7 @@ function FacultyDetail({
           setTimetableError("Timetable could not be loaded.");
       });
     return () => controller.abort();
-  }, [member.id]);
+  }, [member.id, member.account_linked]);
 
   const today = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Kolkata",
@@ -777,12 +797,34 @@ function FacultyDetail({
               {member.phone}
             </p>
           )}
-          {member.photo_url && (
+        {member.official_email && (
+          <p className="break-all text-[11px] text-muted sm:col-span-2">
+            Official email: <a className="text-brand underline" href={`mailto:${member.official_email}`}>{member.official_email}</a>
+          </p>
+        )}
+        {member.profile_url && (
+          <p className="break-all text-[11px] text-muted sm:col-span-2">
+            Official profile: <a className="text-brand underline" href={member.profile_url} rel="noreferrer" target="_blank">BMSIT CSE faculty page</a>
+          </p>
+        )}
+        {member.photo_url && (
             <p className="break-all text-[11px] text-muted sm:col-span-2">
               Photo: {member.photo_url}
             </p>
           )}
         </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-[10px]">
+          <span className="rounded-full bg-elevated px-2.5 py-1 font-semibold text-muted">
+            {member.verification_status === "verified" ? "Verified" : member.verification_status === "missing_photo" ? "Missing photograph" : "Needs verification"}
+          </span>
+          {!member.account_linked && <span className="rounded-full bg-status-holiday/10 px-2.5 py-1 font-semibold text-status-holiday">Account not linked</span>}
+          {canEditDirectory && member.possible_duplicate && <span className="rounded-full bg-status-warn/10 px-2.5 py-1 font-semibold text-status-warn">Possible duplicate name</span>}
+          {canEditDirectory && (
+            <button className="rounded-lg border border-line px-2.5 py-1.5 font-semibold text-brand hover:bg-elevated" onClick={() => setEditOpen(true)} type="button">Edit directory profile</button>
+          )}
+        </div>
+        {editOpen && <FacultyProfileEditor member={member} onClose={() => setEditOpen(false)} onSaved={() => { setEditOpen(false); onProfileUpdated(); onClose(); }} />}
 
         {member.subjects?.length > 0 && (
           <div className="mt-6">
@@ -819,6 +861,12 @@ function FacultyDetail({
           {canMessage && (
             <MessageFacultyButton member={member} onOpenMessages={onOpenMessages} />
           )}
+          {canMessage && (
+            <button className="mt-3 inline-flex min-h-9 items-center rounded-lg bg-brand-fill px-3 py-2 text-[11px] font-semibold text-brand-on-fill" onClick={() => setRequestOpen((open) => !open)} type="button">
+              Request availability
+            </button>
+          )}
+          {requestOpen && canMessage && <AvailabilityRequestForm member={member} onClose={() => setRequestOpen(false)} />}
           {canManageAvailability && (
             <AvailabilityToggle
               availability={availability}
@@ -835,7 +883,9 @@ function FacultyDetail({
           <h3 className="mb-3 text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
             Weekly timetable
           </h3>
-          {timetableError ? (
+          {!member.account_linked ? (
+            <p className="text-xs text-muted">No faculty account is linked, so timetable and availability are unknown.</p>
+          ) : timetableError ? (
             <p className="text-xs text-status-unavailable">{timetableError}</p>
           ) : (
             <div className="space-y-2">
@@ -882,12 +932,108 @@ function FacultyDetail({
   );
 }
 
+function AvailabilityRequestForm({ member, onClose }) {
+  const [reason,setReason]=useState(""); const [type,setType]=useState("normal"); const [mode,setMode]=useState("asap"); const [when,setWhen]=useState(""); const [message,setMessage]=useState(""); const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [success,setSuccess]=useState("");
+  async function submit(event){event.preventDefault();setBusy(true);setError("");setSuccess("");try{const requested_at=mode==='preferred'?new Date(`${when}:00+05:30`).toISOString():undefined;const result=await apiRequest('/faculty-requests/requests',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({faculty_id:member.id,reason,request_type:type,requested_mode:mode,...(requested_at?{requested_at}:{}),additional_message:message})});setSuccess(`Request ${result.public_id} sent. This is a request, not a confirmed appointment.`);setReason('');setMessage('');}catch(e){setError(e.message)}finally{setBusy(false)}}
+  return <form className="mt-4 space-y-3 rounded-xl border border-line bg-elevated p-4" onSubmit={submit}>
+    <h4 className="text-xs font-bold text-primary">Request time with {member.name}</h4>
+    {error&&<p role="alert" className="text-xs text-status-unavailable">{error}</p>}{success&&<p role="status" className="text-xs text-status-available">{success}</p>}
+    <label className="block text-[11px] text-muted">Reason <span className="text-status-unavailable">*</span><textarea className="mt-1 w-full rounded-lg border border-line bg-surface p-2 text-xs text-primary" maxLength={500} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
+    <div className="grid grid-cols-2 gap-2"><label className="text-[11px] text-muted">Priority<select className="mt-1 w-full rounded-lg border border-line bg-surface p-2 text-xs text-primary" value={type} onChange={e=>setType(e.target.value)}><option value="normal">Normal</option><option value="urgent">Urgent</option></select></label><label className="text-[11px] text-muted">Time<select className="mt-1 w-full rounded-lg border border-line bg-surface p-2 text-xs text-primary" value={mode} onChange={e=>setMode(e.target.value)}><option value="asap">As soon as possible</option><option value="preferred">Choose time</option></select></label></div>
+    {mode==='preferred'&&<label className="block text-[11px] text-muted">Preferred date and time (India time)<input className="mt-1 w-full rounded-lg border border-line bg-surface p-2 text-xs text-primary" type="datetime-local" required value={when} onChange={e=>setWhen(e.target.value)}/></label>}
+    <label className="block text-[11px] text-muted">Additional message<textarea className="mt-1 w-full rounded-lg border border-line bg-surface p-2 text-xs text-primary" maxLength={1000} value={message} onChange={e=>setMessage(e.target.value)}/></label>
+    <div className="flex gap-2"><button disabled={busy} className="rounded-lg bg-brand-fill px-3 py-2 text-[11px] font-semibold text-brand-on-fill disabled:opacity-50" type="submit">{busy?'Sending…':'Send request'}</button><button className="rounded-lg px-3 py-2 text-[11px] font-semibold text-muted hover:bg-surface" onClick={onClose} type="button">Close</button></div>
+    <p className="text-[10px] text-faint">Free according to timetable does not guarantee a meeting. Urgent requests follow the same request limits.</p>
+  </form>
+}
+
+function FacultyProfileEditor({ member, onClose, onSaved }) {
+  const [name, setName] = useState(member.name || "");
+  const [designation, setDesignation] = useState(member.designation || "");
+  const [department, setDepartment] = useState(member.department || "Computer Science & Engineering");
+  const [email, setEmail] = useState(member.official_email || "");
+  const [photoUrl, setPhotoUrl] = useState(member.photo_url || "");
+  const [profileUrl, setProfileUrl] = useState(member.profile_url || "https://bmsit.ac.in/dep-cse.php");
+  const [verification, setVerification] = useState(member.verification_status || "needs_verification");
+  const [accountId, setAccountId] = useState(member.user_id ? String(member.user_id) : "");
+  const [accounts, setAccounts] = useState([]);
+  const [photoFile, setPhotoFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    apiRequest(`/faculty/linkable-accounts?profileId=${member.id || ""}`)
+      .then((rows) => setAccounts(Array.isArray(rows) ? rows : []))
+      .catch((requestError) => setError(requestError.message || "Faculty accounts could not be loaded."));
+  }, [member.id]);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const payload = {
+        name,
+        designation: designation.trim() || null,
+        department,
+        subjects: member.subjects || [],
+        staff_room: member.staff_room || null,
+        phone: member.phone || null,
+        photo_url: photoUrl.trim() || null,
+        official_email: email.trim() || null,
+        profile_url: profileUrl.trim() || null,
+        verification_status: verification,
+        ...(accountId ? { user_id: Number(accountId) } : (!member.user_id ? { user_id: null } : {})),
+      };
+      const saved = await apiRequest(member.id ? `/faculty/${member.id}` : "/faculty", {
+        method: member.id ? "PUT" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (photoFile) {
+        await apiRequest(`/faculty/${saved.id}/photo`, {
+          method: "PUT",
+          headers: { "content-type": photoFile.type },
+          body: photoFile,
+        });
+      }
+      onSaved();
+    } catch (requestError) {
+      setError(requestError.message || "Faculty profile could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="mt-4 space-y-3 rounded-xl border border-brand-accent/40 bg-elevated p-4" onSubmit={submit}>
+      <h3 className="text-sm font-bold text-primary">{member.id ? "Edit faculty profile" : "Add faculty profile"}</h3>
+      {error && <p className="text-xs text-status-unavailable" role="alert">{error}</p>}
+      <label className="block text-[11px] text-muted">Full name<input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-primary" maxLength={120} required value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-[11px] text-muted">Designation<input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-primary" maxLength={120} value={designation} onChange={(event) => setDesignation(event.target.value)} /></label>
+        <label className="block text-[11px] text-muted">Department<input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-primary" maxLength={120} required value={department} onChange={(event) => setDepartment(event.target.value)} /></label>
+      </div>
+      <label className="block text-[11px] text-muted">Official email<input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-primary" maxLength={254} type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+      <label className="block text-[11px] text-muted">Photo URL<input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-primary" maxLength={500} type="url" value={photoUrl} onChange={(event) => setPhotoUrl(event.target.value)} /></label>
+      <label className="block text-[11px] text-muted">Or upload photograph (JPEG, PNG or WebP, up to 3 MB)<input className="mt-1 block w-full text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-surface file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand" accept="image/jpeg,image/png,image/webp" type="file" onChange={(event) => setPhotoFile(event.target.files?.[0] || null)} /></label>
+      <label className="block text-[11px] text-muted">Official profile URL<input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-primary" maxLength={500} type="url" value={profileUrl} onChange={(event) => setProfileUrl(event.target.value)} /></label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-[11px] text-muted">Verification<select className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-primary" value={verification} onChange={(event) => setVerification(event.target.value)}><option value="verified">Verified</option><option value="needs_verification">Needs verification</option><option value="missing_photo">Missing photograph</option></select></label>
+        <label className="block text-[11px] text-muted">Link faculty account<select className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-primary" value={accountId} onChange={(event) => setAccountId(event.target.value)}><option value="">No account linked</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.email}</option>)}</select></label>
+      </div>
+      <div className="flex gap-2"><button className="rounded-lg bg-brand-fill px-3 py-2 text-[11px] font-semibold text-brand-on-fill disabled:opacity-50" disabled={busy} type="submit">{busy ? "Saving…" : "Save profile"}</button><button className="rounded-lg px-3 py-2 text-[11px] font-semibold text-muted hover:bg-surface" onClick={onClose} type="button">Cancel</button></div>
+    </form>
+  );
+}
+
 function Faculty({ onNavigate, onOpenMessages, simulatedAt, setSimulatedAt }) {
   const { user } = useAuth();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [members, setMembers] = useState([]);
   const [selectedMember, setSelectedMember] = useState(null);
+  const [createProfileOpen, setCreateProfileOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -991,24 +1137,45 @@ function Faculty({ onNavigate, onOpenMessages, simulatedAt, setSimulatedAt }) {
           </p>
         </div>
 
-        <label className="relative block w-full sm:max-w-sm">
-          <Search
-            aria-hidden="true"
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-faint"
-            size={16}
-          />
-          <input
-            aria-label="Search faculty"
-            className="h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-4 text-xs text-primary shadow-sm outline-none transition placeholder:text-faint focus:border-brand-accent focus:ring-4 focus:ring-brand"
-            onChange={(event) => {
-              setQuery(event.target.value);
-            }}
-            placeholder="Search faculty..."
-            type="search"
-            value={query}
-          />
-        </label>
+        <div className="w-full sm:max-w-sm">
+          <label className="relative block">
+            <Search
+              aria-hidden="true"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-faint"
+              size={16}
+            />
+            <input
+              aria-label="Search faculty"
+              className="h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-10 text-xs text-primary shadow-sm outline-none transition placeholder:text-faint focus:border-brand-accent focus:ring-4 focus:ring-brand"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search faculty by name or initials..."
+              type="search"
+              value={query}
+            />
+            {query && (
+              <button
+                aria-label="Clear faculty search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-faint hover:bg-elevated hover:text-primary"
+                onClick={() => setQuery("")}
+                type="button"
+              >
+                <X aria-hidden="true" size={14} />
+              </button>
+            )}
+          </label>
+          {!loading && !error && (
+            <p className="mt-2 text-[11px] text-faint" role="status">
+              {members.length} {members.length === 1 ? "faculty member" : "faculty members"}
+              {debouncedQuery ? ` matching “${debouncedQuery}”` : " in the directory"}
+            </p>
+          )}
+          {user?.role === "admin" && !createProfileOpen && (
+            <button className="mt-3 rounded-lg border border-line px-3 py-2 text-[11px] font-semibold text-brand hover:bg-elevated" onClick={() => setCreateProfileOpen(true)} type="button">Add faculty profile</button>
+          )}
+        </div>
       </div>
+
+      {createProfileOpen && <FacultyProfileEditor member={{ name: "", designation: "", department: "Computer Science & Engineering", subjects: [], verification_status: "needs_verification" }} onClose={() => setCreateProfileOpen(false)} onSaved={() => { setCreateProfileOpen(false); setRetry((attempt) => attempt + 1); }} />}
 
       {import.meta.env.DEV && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-brand-accent/35 bg-brand-accent/10 px-4 py-3">
@@ -1074,7 +1241,7 @@ function Faculty({ onNavigate, onOpenMessages, simulatedAt, setSimulatedAt }) {
                 user?.role === "admin" ||
                 (user?.role === "faculty" && member.user_id === user.id)
               }
-              canMessage={user?.role === "student" && member.user_id !== user.id}
+              canMessage={user?.role === "student" && Boolean(member.user_id) && member.user_id !== user.id}
               key={member.id}
               member={member}
               onNavigate={onNavigate}
@@ -1097,7 +1264,9 @@ function Faculty({ onNavigate, onOpenMessages, simulatedAt, setSimulatedAt }) {
             user?.role === "admin" ||
             (user?.role === "faculty" && selectedMember.user_id === user.id)
           }
-          canMessage={user?.role === "student" && selectedMember.user_id !== user.id}
+          canMessage={user?.role === "student" && Boolean(selectedMember.user_id) && selectedMember.user_id !== user.id}
+          canEditDirectory={user?.role === "admin"}
+          onProfileUpdated={() => setRetry((attempt) => attempt + 1)}
           member={selectedMember}
           onNavigate={onNavigate}
           onOpenMessages={onOpenMessages}

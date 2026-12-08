@@ -239,8 +239,8 @@ test('GET /api/faculty/availability returns all current statuses', async () => {
   const byName = Object.fromEntries(body.map((member) => [member.name, member]))
 
   assert.equal(response.status, 200)
-  assert.equal(byName.Saritha.status, 'in_class')
-  assert.equal(byName.Arnab.status, 'in_class')
+  assert.equal(byName['Prof. Saritha A K'].status, 'in_class')
+  assert.equal(byName['Prof. Arnab Panda'].status, 'in_class')
 })
 
 test('the at query is honored outside production and invalid dates return 400', async () => {
@@ -461,7 +461,7 @@ test('faculty can mark themselves available until their running class ends', asy
   assert.equal(current.body.source, 'override')
   assert.equal(current.body.override.status, 'available')
   assert.equal(current.body.override.reason, 'Class cancelled')
-  assert.equal(current.body.override.created_by_name, 'Mamatha')
+  assert.equal(current.body.override.created_by_name, 'Prof. Mamatha M')
   assert.deepEqual(current.body.destination, {
     kind: 'staff_room',
     label: 'Lab Block, 6th Floor (Staff Room)',

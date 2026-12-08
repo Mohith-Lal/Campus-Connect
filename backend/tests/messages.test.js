@@ -118,7 +118,7 @@ test('students start one idempotent conversation with a faculty member', async (
   assert.equal(first.response.status, 201)
   assert.equal(second.response.status, 200)
   assert.equal(second.body.id, first.body.id)
-  assert.deepEqual(first.body.other_person, { name: 'Mamatha', role: 'faculty' })
+  assert.deepEqual(first.body.other_person, { name: 'Prof. Mamatha M', role: 'faculty' })
   assert.equal(first.body.unread_count, 0)
   assert.equal(first.body.last_message_preview, null)
 })

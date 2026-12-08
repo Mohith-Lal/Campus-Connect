@@ -14,6 +14,7 @@ import conversationsRouter from './routes/conversations.js'
 import messagesRouter from './routes/messages.js'
 import aiRouter from './routes/ai.js'
 import publicEventsRouter from './routes/publicEvents.js'
+import facultyRequestsRouter from './routes/facultyRequests.js'
 import { postPublicChat } from './controllers/publicAiController.js'
 import { validateBody } from './middleware/validateBody.js'
 import { publicAiChatSchema } from './validators/aiSchemas.js'
@@ -54,6 +55,7 @@ app.use('/api/public', publicEventsRouter)
 app.post('/api/ai/public-chat', validateBody(publicAiChatSchema), postPublicChat)
 app.use('/api/faculty', facultyRouter)
 app.use('/api/timetable', timetableRouter)
+app.use('/api/faculty-requests', facultyRequestsRouter)
 app.use('/api/locations', locationsRouter)
 app.use('/api/announcements', announcementsRouter)
 app.use('/api/events', eventsRouter)

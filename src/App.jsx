@@ -21,6 +21,7 @@ import {
   Sun,
   Sparkles,
   Users,
+  Inbox,
   X,
 } from "lucide-react";
 import Faculty from "./pages/Faculty.jsx";
@@ -29,6 +30,8 @@ import Announcements from "./pages/Announcements.jsx";
 import Events from "./pages/Events.jsx";
 import Messages from "./pages/Messages.jsx";
 import Assistant from "./pages/Assistant.jsx";
+import FacultyRequests from "./pages/FacultyRequests.jsx";
+import TimetableAdmin from "./pages/TimetableAdmin.jsx";
 import { useAuth } from "./auth/useAuth.js";
 import { useTheme } from "./theme/useTheme.js";
 import { apiRequest, AUTH_EXPIRED_EVENT } from "./api/client.js";
@@ -45,6 +48,8 @@ const navigation = [
   { label: "Assistant", icon: Sparkles },
   { label: "Events", icon: CalendarDays },
   { label: "Announcements", icon: Megaphone },
+  { label: "Requests", icon: Inbox },
+  { label: "Timetable Admin", icon: CalendarDays },
 ];
 
 const quickLinks = [
@@ -87,7 +92,7 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose, user, onLogout, unre
         { label: "Events", icon: CalendarDays },
         { label: "Assistant", icon: Sparkles },
       ]
-    : navigation.filter(({ label }) => label !== "Messages" || user.role !== "admin");
+    : navigation.filter(({ label }) => (label !== "Messages" || user.role !== "admin") && (label !== "Requests" || ["student", "faculty"].includes(user.role)) && (label !== "Timetable Admin" || user.role === "admin"));
   return (
     <>
       {isOpen && (
@@ -900,6 +905,10 @@ function App() {
             <Events onNavigate={navigateTo} user={user} visitor={isVisitor} />
           ) : activePage === "Announcements" ? (
             <Announcements user={user} />
+          ) : activePage === "Requests" ? (
+            <FacultyRequests />
+          ) : activePage === "Timetable Admin" ? (
+            <TimetableAdmin />
           ) : (
             <PlaceholderPage page={activePage} />
           )}

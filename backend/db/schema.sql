@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS faculty (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER UNIQUE NOT NULL REFERENCES users(id),
+  user_id INTEGER UNIQUE NULL REFERENCES users(id),
   name TEXT NOT NULL,
   designation TEXT NULL,
   department TEXT NOT NULL DEFAULT 'Computer Science',
@@ -30,7 +30,14 @@ CREATE TABLE IF NOT EXISTS faculty (
   staff_room TEXT NULL,
   phone TEXT NULL,
   photo_url TEXT NULL,
-  is_active INTEGER NOT NULL DEFAULT 1
+  is_active INTEGER NOT NULL DEFAULT 1,
+  official_email TEXT NULL,
+  profile_url TEXT NULL,
+  source_key TEXT NULL UNIQUE,
+  verification_status TEXT NOT NULL DEFAULT 'needs_verification'
+    CHECK (verification_status IN ('verified','needs_verification','missing_photo')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS conversations (
@@ -144,3 +151,55 @@ CREATE TABLE IF NOT EXISTS event_bookmarks (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, event_id)
 );
+
+-- Additive faculty availability request and timetable verification records.
+CREATE TABLE IF NOT EXISTS faculty_availability_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  public_id TEXT NOT NULL UNIQUE,
+  student_id INTEGER NOT NULL REFERENCES users(id),
+  faculty_id INTEGER NOT NULL REFERENCES faculty(id),
+  reason TEXT NOT NULL,
+  request_type TEXT NOT NULL CHECK (request_type IN ('normal','urgent')),
+  requested_mode TEXT NOT NULL CHECK (requested_mode IN ('asap','preferred')),
+  requested_at TEXT NULL,
+  additional_message TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected','alternative_time_suggested','expired','cancelled')),
+  response_message TEXT NULL,
+  meeting_at TEXT NULL,
+  suggested_at TEXT NULL,
+  suggested_decision TEXT NULL CHECK (suggested_decision IN ('confirmed','declined') OR suggested_decision IS NULL),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  responded_at TEXT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_faculty_requests_student_created ON faculty_availability_requests(student_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_faculty_requests_faculty_status ON faculty_availability_requests(faculty_id, status, created_at DESC);
+CREATE TABLE IF NOT EXISTS faculty_request_responses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id INTEGER NOT NULL REFERENCES faculty_availability_requests(id),
+  responder_id INTEGER NOT NULL REFERENCES users(id),
+  action TEXT NOT NULL CHECK (action IN ('accepted','rejected','alternative_time_suggested','suggestion_confirmed','suggestion_declined','cancelled')),
+  message TEXT NOT NULL DEFAULT '',
+  meeting_at TEXT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(request_id, action)
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  request_id INTEGER NULL REFERENCES faculty_availability_requests(id),
+  created_at TEXT NOT NULL,
+  read_at TEXT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id, read_at, created_at DESC);
+CREATE TABLE IF NOT EXISTS faculty_request_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  daily_limit INTEGER NOT NULL DEFAULT 3,
+  faculty_cooldown_minutes INTEGER NOT NULL DEFAULT 30,
+  pending_limit INTEGER NOT NULL DEFAULT 2,
+  response_window_minutes INTEGER NOT NULL DEFAULT 10
+);
+INSERT OR IGNORE INTO faculty_request_settings (id) VALUES (1);

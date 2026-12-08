@@ -7,6 +7,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "seed": "node db/seed.js",
+    "import-faculty-directory": "node db/importFacultyDirectory.js",
     "backup": "node scripts/backup.js",
     "reset-passwords": "node scripts/reset-passwords.js",
     "test": "node --test"

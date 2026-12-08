@@ -26,11 +26,12 @@ const getAllFaculty = db.prepare(`
 `)
 
 const getTimetable = db.prepare(`
-  SELECT subject, day_of_week, start_time, end_time, room
+  SELECT subject, day_of_week, start_time, end_time, room, section, batch, session_type
   FROM timetable_entries
-  WHERE faculty_id = ?
+  WHERE faculty_id = ? AND verification_status = 'verified'
   ORDER BY day_of_week, start_time
 `)
+const hasUnverifiedTimetable = db.prepare("SELECT 1 FROM timetable_entries WHERE faculty_id=? AND verification_status!='verified' LIMIT 1")
 
 const getActiveOverride = db.prepare(`
   SELECT ao.id, ao.status, ao.reason, ao.ends_at, u.name AS created_by_name
@@ -123,14 +124,36 @@ function makeResult(faculty, status, reason, nextClass, details = {}) {
   return result
 }
 
+function getNextFreePeriod(entries, current) {
+  for (let offset=0; offset<7; offset+=1) {
+    const day=((current.dayOfWeek-1+offset)%7)+1
+    if(day>6) continue
+    const classes=entries.filter(entry=>entry.day_of_week===day).sort((a,b)=>a.start_time.localeCompare(b.start_time))
+    const minimum=offset===0?current.time:'08:30'
+    for(const [open,close] of [['08:30','10:20'],['10:40','12:30'],['13:25','16:10']]){
+      let start=minimum>open?minimum:open
+      if(start>=close) continue
+      for(const entry of classes){
+        if(entry.end_time<=start||entry.start_time>=close) continue
+        if(entry.start_time>start)return {day,date:addDays(current.date,offset),start_time:start,end_time:entry.start_time}
+        if(entry.end_time>start)start=entry.end_time
+      }
+      if(start<close)return {day,date:addDays(current.date,offset),start_time:start,end_time:close}
+    }
+  }
+  return null
+}
+
 function evaluateFaculty(faculty, now) {
   const entries = getTimetable.all(faculty.id)
   if (entries.length === 0) {
-    return makeResult(faculty, 'unknown', 'No timetable available', null)
+    const reason = hasUnverifiedTimetable.get(faculty.id) ? 'Timetable entries need administrator verification' : 'No timetable available'
+    return makeResult(faculty, 'unknown', reason, null)
   }
 
   const current = getZonedParts(now)
   const nextClass = getNextClass(entries, current)
+  const nextFreePeriod = getNextFreePeriod(entries, current)
   const override = getActiveOverride.get(faculty.id, now.toISOString(), now.toISOString())
   if (override) {
     return makeResult(
@@ -167,6 +190,10 @@ function evaluateFaculty(faculty, now) {
       until: activeClass.end_time,
       subject: activeClass.subject,
       room: activeClass.room,
+      section: activeClass.section,
+      batch: activeClass.batch,
+      session_type: activeClass.session_type,
+      nextFreePeriod,
     })
   }
 
@@ -176,7 +203,11 @@ function evaluateFaculty(faculty, now) {
     return makeResult(faculty, 'off_hours', 'Outside college hours', nextClass)
   }
 
-  return makeResult(faculty, 'available', null, nextClass)
+  if ((current.time >= '10:20' && current.time < '10:40') || (current.time >= '12:30' && current.time < '13:25')) {
+    return makeResult(faculty, 'available', `On break · ${current.time < '10:40' ? 'Tea break' : 'Lunch break'}`, nextClass, { nextFreePeriod, availability_state: 'on_break' })
+  }
+
+  return makeResult(faculty, 'available', 'Free according to timetable; this does not guarantee a meeting', nextClass, { nextFreePeriod })
 }
 
 export function getFacultyAvailability(facultyId, now = new Date()) {

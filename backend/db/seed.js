@@ -8,6 +8,7 @@ import { seedTimetable, timetableSeedEntries } from './timetableSeed.js'
 import { seedSampleContent, sampleAnnouncementCount, sampleEventCount } from './announcementsSeed.js'
 import { seedAcademicCalendarHolidays } from './academicCalendarSeed.js'
 import { seededDefaultPasswords } from '../src/config/seedDefaults.js'
+import { facultyDirectoryImport } from './facultyDirectoryImport.js'
 
 // Faculty accounts: add or update demo faculty accounts here.
 export const facultyAccounts = [
@@ -23,17 +24,21 @@ export const facultyAccounts = [
 export const facultyDirectoryDetails = [
   {
     email: 'chandrashekhar@gmail.com',
-    name: 'Chandrashekhar',
-    designation: 'Assistant Professor',
+    name: 'Dr. K T Chandrashekara',
+    designation: 'Associate Professor',
+    official_email: 'chandru@bmsit.in',
+    profile_url: 'https://bmsit.ac.in/dep-cse.php',
     subjects: ['SEPM'],
     staff_room: 'Lab Block, 6th Floor (Staff Room)',
     phone: null,
-    photo_url: null,
+    photo_url: '/faculty/chandrashekara.png',
   },
   {
     email: 'mamatha@gmail.com',
-    name: 'Mamatha',
+    name: 'Prof. Mamatha M',
     designation: 'Assistant Professor',
+    official_email: null,
+    profile_url: 'https://bmsit.ac.in/dep-cse.php',
     subjects: ['TOC'],
     staff_room: 'Lab Block, 6th Floor (Staff Room)',
     phone: null,
@@ -41,35 +46,43 @@ export const facultyDirectoryDetails = [
   },
   {
     email: 'geethapatil@gmail.com',
-    name: 'Geetha Patil',
-    designation: 'Assistant Professor',
+    name: 'Dr. Geeta Amol Patil',
+    designation: 'Associate Professor',
+    official_email: null,
+    profile_url: 'https://bmsit.ac.in/dep-cse.php',
     subjects: ['CN'],
     staff_room: 'Lab Block, 6th Floor (Staff Room)',
     phone: null,
-    photo_url: null,
+    photo_url: '/faculty/geeta-amol-patil.png',
   },
   {
     email: 'nagasushma@gmail.com',
-    name: 'Naga Sushma',
+    name: 'Prof. S Nagasushma Kothapalli',
     designation: 'Assistant Professor',
+    official_email: 'nagasushma@bmsit.in',
+    profile_url: 'https://bmsit.ac.in/dep-cse.php',
     subjects: ['RMIPR'],
     staff_room: 'Lab Block, 6th Floor (Staff Room)',
     phone: null,
-    photo_url: null,
+    photo_url: 'https://bmsit.ac.in/admin/photo/faculty/9/272.jpg',
   },
   {
     email: 'saritha@gmail.com',
-    name: 'Saritha',
+    name: 'Prof. Saritha A K',
     designation: 'Assistant Professor',
+    official_email: 'saritha.ak@bmsit.in',
+    profile_url: 'https://bmsit.ac.in/dep-cse.php',
     subjects: ['AI'],
     staff_room: 'Lab Block, 6th Floor (Staff Room)',
     phone: null,
-    photo_url: null,
+    photo_url: 'https://bmsit.ac.in/admin/photo/faculty/9/239.jpg',
   },
   {
     email: 'arnab@gmail.com',
-    name: 'Arnab',
+    name: 'Prof. Arnab Panda',
     designation: 'Assistant Professor',
+    official_email: null,
+    profile_url: 'https://bmsit.ac.in/dep-cse.php',
     subjects: ['Lab'],
     staff_room: 'Lab Block, 6th Floor (Staff Room)',
     phone: null,
@@ -112,12 +125,15 @@ const updateFacultyUserName = db.prepare('UPDATE users SET name = ? WHERE id = ?
 
 const upsertFacultyProfile = db.prepare(`
   INSERT INTO faculty (
-    user_id, name, designation, subjects, staff_room, phone, photo_url
+    user_id, name, designation, department, subjects, staff_room, phone, photo_url,
+    official_email, profile_url, source_key, verification_status, updated_at
   ) VALUES (
-    @user_id, @name, @designation, @subjects, @staff_room, @phone, @photo_url
+    @user_id, @name, @designation, 'Computer Science & Engineering', @subjects, @staff_room, @phone, @photo_url,
+    @official_email, @profile_url, @source_key, @verification_status, CURRENT_TIMESTAMP
   )
   ON CONFLICT(user_id) DO UPDATE SET
     name = excluded.name,
+    department = excluded.department,
     designation = CASE
       WHEN excluded.designation IS NULL OR trim(excluded.designation) = ''
         THEN faculty.designation
@@ -141,7 +157,19 @@ const upsertFacultyProfile = db.prepare(`
       WHEN excluded.photo_url IS NULL OR trim(excluded.photo_url) = ''
         THEN faculty.photo_url
       ELSE excluded.photo_url
-    END
+    END,
+    official_email = COALESCE(excluded.official_email, faculty.official_email),
+    profile_url = COALESCE(excluded.profile_url, faculty.profile_url),
+    source_key = COALESCE(excluded.source_key, faculty.source_key),
+    verification_status = excluded.verification_status,
+    updated_at = CURRENT_TIMESTAMP
+`)
+
+const insertImportedFaculty = db.prepare(`
+  INSERT OR IGNORE INTO faculty (
+    name, designation, department, subjects, photo_url, official_email,
+    profile_url, source_key, verification_status
+  ) VALUES (?, ?, ?, '[]', ?, ?, ?, ?, ?)
 `)
 
 export function seedCampusLocations() {
@@ -227,6 +255,10 @@ export function seedFacultyProfiles() {
         staff_room: profile.staff_room,
         phone: profile.phone,
         photo_url: profile.photo_url,
+        official_email: profile.official_email,
+        profile_url: profile.profile_url,
+        source_key: `bmsit-cse:${profile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`,
+        verification_status: profile.photo_url ? 'verified' : 'missing_photo',
       })
       updateFacultyUserName.run(profile.name, user.id)
     }
@@ -235,10 +267,33 @@ export function seedFacultyProfiles() {
   seedAll(facultyDirectoryDetails)
 }
 
+export function seedImportedFacultyDirectory() {
+  const importAll = db.transaction((profiles) => {
+    for (const profile of profiles) {
+      const existingByEmail = profile.official_email
+        ? db.prepare('SELECT id FROM faculty WHERE official_email = ? COLLATE NOCASE').get(profile.official_email)
+        : null
+      if (existingByEmail) continue
+      insertImportedFaculty.run(
+        profile.name,
+        profile.designation,
+        profile.department,
+        profile.photo_url,
+        profile.official_email,
+        profile.profile_url,
+        profile.source_key,
+        profile.verification_status,
+      )
+    }
+  })
+  importAll(facultyDirectoryImport)
+}
+
 export async function seedAllData() {
   seedCampusLocations()
   await seedDemoUsers()
   seedFacultyProfiles()
+  seedImportedFacultyDirectory()
   seedAcademicCalendarHolidays()
   seedTimetable()
   seedSampleContent()
@@ -248,7 +303,7 @@ const invokedPath = process.argv[1] && resolve(process.argv[1])
 if (invokedPath === fileURLToPath(import.meta.url)) {
   await seedAllData()
   console.log(
-    `Seeded ${campusLocations.length} campus locations, ${getDemoUsers().length} users, ${facultyDirectoryDetails.length} faculty profiles, ${timetableSeedEntries.length} timetable entries, ${sampleAnnouncementCount} sample announcements, and ${sampleEventCount} sample events.`,
+    `Seeded ${campusLocations.length} campus locations, ${getDemoUsers().length} users, ${facultyDirectoryImport.length} BMSIT CSE directory records, ${facultyDirectoryDetails.length} linked faculty accounts, ${timetableSeedEntries.length} timetable entries, ${sampleAnnouncementCount} sample announcements, and ${sampleEventCount} sample events.`,
   )
   db.close()
 }
